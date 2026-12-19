@@ -39,17 +39,17 @@ import sys
 # For the WJC-20, PLAYED and PER_PTS84 each also move by *_WJC_AGE per year of
 # age at the tournament (Jan 1) away from WJC_AGE_CENTER: making an under-20
 # team at 17 says more than making it at 19.
-NHLER_INTERCEPT = -2.624081
-NHLER_COEF      =  0.283105
+NHLER_INTERCEPT = -2.642944
+NHLER_COEF      =  0.257728
 NHLER_SHAPE     = 'linear'   # COEF multiplies shape(pts/84): "linear", "log" (log(1+x)) or "sqrt"
-NHLER_WJC       = {"wjc-18": (0.492743, 0.040887), "wjc-20": (0.720788, 0.032874)}
-NHLER_WJC_AGE   = {"wjc-20": (-0.166623, 0.014306)}
+NHLER_WJC       = {"wjc-18": (0.484180, 0.039586), "wjc-20": (0.712653, 0.030487)}
+NHLER_WJC_AGE   = {"wjc-20": (-0.185721, 0.016822)}
 
-STAR_INTERCEPT  = -7.059408
-STAR_COEF       =  1.780048
+STAR_INTERCEPT  = -7.403215
+STAR_COEF       =  1.780423
 STAR_SHAPE      = 'sqrt'
-STAR_WJC        = {"wjc-18": (0.385526, 0.019042), "wjc-20": (0.026362, 0.066752)}
-STAR_WJC_AGE    = {"wjc-20": (-0.970694, 0.048513)}
+STAR_WJC        = {"wjc-18": (0.463802, 0.019331), "wjc-20": (0.072815, 0.064040)}
+STAR_WJC_AGE    = {"wjc-20": (-0.966820, 0.047598)}
 
 WJC_AGE_CENTER  = 19.0
 WJC_AGE_TYPICAL = 18.0   # median age at the WJC-20 for this season, the default
@@ -146,7 +146,7 @@ def wjc_log_odds(terms, age_terms, wjc, age=None):
 
 # pts/84 above this (the top 0.5% of the training sample) counts as this: the model
 # doesn't extrapolate past the seasons it learned from.
-PTS84_CAP = 23.072
+PTS84_CAP = 24.292
 
 
 def shape(pts84, kind):

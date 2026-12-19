@@ -16,6 +16,7 @@ coverage). Nothing is imported, so it runs on a bare Python 3.8+.
 """
 
 import ast
+import csv
 import json
 import shutil
 import sys
@@ -52,6 +53,14 @@ def assignments(path):
     return out
 
 
+def era_factors():
+    """Start year -> the multiplier restating that season's NHL points in 2025-26's scoring (training/era.py, from
+    CascV8/era-adjust; read straight from the CSV so this stays standard-library only). The season under way is 1."""
+    with (ROOT / "training" / "era_factors.csv").open(encoding="utf-8", newline="") as f:
+        return {int(r["season"]): (1.0 if r["partial"] == "True" else float(r["point_factor_to_ref"]))
+                for r in csv.DictReader(f)}
+
+
 def model_spec():
     fit = assignments(ROOT / "training" / "fit.py")
     factors = assignments(ROOT / "Forwards" / "fwd-d0.py")["LEAGUE_FACTORS"]
@@ -85,6 +94,9 @@ def model_spec():
     return {
         "classes": coef["classes"],
         "factors": factors,
+        # Era: each season's points are multiplied by era[start year] before the league factor, restating them in
+        # 2025-26's scoring, as training/fit.py does (seasons not listed count as 1)
+        "era": {str(y): round(f, 6) for y, f in era_factors().items() if y >= 2000},
         "aliases": aliases,
         "tournaments": sorted(fit["TOURNAMENTS"]),
         "events": sorted({e.lower() for e in fit["EVENTS"]} | EP_EVENTS),

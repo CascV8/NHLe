@@ -59,20 +59,21 @@ test("Bedard's card pools leagues, playoffs and the right World Juniors", () => 
   assert.deepEqual(card.seasons.map(s => s.year), [2021, 2022, 2023, 2024, 2025, 2026, 2027]);
   const [d1, dy, dp1, dp2, dp3, dp4, dp5] = card.seasons;
   const f = SPEC.factors;
+  const era = y => SPEC.era[String(y)] ?? 1;   // points restated in 2025-26 scoring, by season start year
   // D-1 (2021-22): WHL in pts/84; the WJC-18 and WJC-20 are their own terms, not pooled.
-  close(d1.pts84, 100 * f.whl / 62 * 84);
-  close(d1.wjc["wjc-18"], 7 * f["wjc-18"] / 4 * 84);
-  close(d1.wjc["wjc-20"], 8 * f["wjc-20"] / 7 * 84);
+  close(d1.pts84, 100 * f.whl / 62 * 84 * era(2021));
+  close(d1.wjc["wjc-18"], 7 * f["wjc-18"] / 4 * 84 * era(2021));
+  close(d1.wjc["wjc-20"], 8 * f["wjc-20"] / 7 * 84 * era(2021));
   close(d1.wjcAge, (Date.UTC(2022, 0, 1) - Date.parse("2005-07-17")) / (365.25 * 86400e3));   // 16 at that WJC-20
   close(d1.nhler, probabilities(SPEC, "F", -1, d1.pts84, d1.wjc, d1.wjcAge).nhler);
   // Draft year: WHL regular season + playoffs, plus the WJC-20 term.
   const w = SPEC.po_weight.F;   // a playoff game counts as w regular-season games (forwards)
-  close(dy.pts84, (143 + 20 * w) * f.whl / (57 + 7 * w) * 84);
+  close(dy.pts84, (143 + 20 * w) * f.whl / (57 + 7 * w) * 84 * era(2022));
   assert.deepEqual(Object.keys(dy.wjc), ["wjc-20"]);
   close(dy.nhler, probabilities(SPEC, "F", 0, dy.pts84, dy.wjc, dy.wjcAge).nhler);
   assert.ok(dy.nhler > probabilities(SPEC, "F", 0, dy.pts84).nhler);   // 23 points in 7 games helps
   // D+1 is NHL only (the WC and "International" are events without a factor).
-  close(dp1.pts84, 61 / 68 * 84);
+  close(dp1.pts84, 61 / 68 * 84 * era(2023));
   // 150 NHL games through D+2, 219 through D+3: NHLer becomes a known outcome from D+3.
   assert.ok(!dp2.known && dp2.nhler < 1);
   assert.ok(dp3.known); assert.equal(dp3.nhler, 1);
@@ -115,7 +116,7 @@ test("a season mostly in unrated leagues is rated on its rated games, flagged pa
   assert.equal(card.draftYear, 2027);
   const d1 = card.seasons[0];
   assert.equal(d1.year, 2025);
-  close(d1.pts84, 10 * SPEC.factors.ohl / 20 * 84);
+  close(d1.pts84, 10 * SPEC.factors.ohl / 20 * 84 * SPEC.era["2025"]);
   assert.equal(d1.unrated, undefined);
   assert.equal(d1.partial, "rated on 20 of 50 games: the rest in leagues without a factor");   // the event doesn't count
   assert.ok(d1.nhler > 0 && d1.star <= d1.nhler);
@@ -199,4 +200,10 @@ test("a season under way is the latest once it's rated", () => {
   const card = n => buildCard(SPEC, { name: "Y", position: "D", birthDate: "2007-10-01", draft: null, stats: stats(n) }, 2026);
   assert.equal(card(5).latest.label, "DY");     // under the 10 games a season needs to be rated
   assert.equal(card(14).latest.label, "D+1");
+});
+
+test("the era table restates old seasons in 2025-26 scoring and leaves the reference season alone", () => {
+  assert.equal(SPEC.era["2025"], 1);
+  assert.ok(SPEC.era["2011"] > 1.10 && SPEC.era["2011"] < 1.20);   // 2011-12 scored about 13% less than 2025-26
+  assert.ok(SPEC.era["2021"] < 1.0);                                // 2021-22 scored a little more
 });

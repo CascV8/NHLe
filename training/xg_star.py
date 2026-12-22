@@ -270,34 +270,48 @@ def primary_assists(seasons, refresh=()):
 
 
 ROOKIES = HERE / "rookies.csv"   # each season's rookies (the NHL's Calder rule) and birth dates, committed
-ROOKIE_API = "https://api.nhle.com/stats/rest/en/skater/bios"
+def _bios(y, cache={}):
+    """The NHL's skater bios report for season ``y`` (birth date, first season, games played)."""
+    if y not in cache:
+        cache[y] = ps.nhl.skater_stats(y, report="bios")
+    return cache[y]
+
+
+def season_rookies(y):
+    """Season ``y``'s rookies by the NHL's rule (the Calder's): not 26 by September 15, no more than 25
+    games in any earlier season, nor 6+ in each of two. Applied to each earlier season's games played,
+    since the stats API's isRookie filter has been rejected since December 2026 (the rule matches its
+    saved 2021-22 list exactly)."""
+    cutoff, rows = pd.Timestamp(y - 26, 9, 15), []
+    df = _bios(y).dropna(subset=["player_id", "first_season_for_game_type"])
+    born = pd.to_datetime(df.birth_date, errors="coerce")
+    df = df[~(born <= cutoff)]
+    first = df.first_season_for_game_type.astype(int) // 10000
+    prior = {int(p): [] for p in df.player_id}
+    for s in range(int(first.min()) if len(first) else y, y):
+        gp = _bios(s).dropna(subset=["player_id", "games_played"])
+        for p, n in zip(gp.player_id.astype(int), gp.games_played.astype(int)):
+            if p in prior:
+                prior[p].append(n)
+    keep = {p for p, g in prior.items() if all(n <= 25 for n in g) and sum(n >= 6 for n in g) < 2}
+    for r in df.to_dict("records"):
+        if int(r["player_id"]) in keep:
+            rows.append({"season": int(y), "player_id": int(r["player_id"]), "birth_date": r.get("birth_date")})
+    return pd.DataFrame(rows, columns=["season", "player_id", "birth_date"])
 
 
 def rookies(seasons, refresh=()):
-    """Each season's rookies by the NHL's own rule (its stats API's isRookie: no more than 25 games in any
-    earlier season, nor 6+ in each of two, and not 26 by September 15) with birth dates: the committed
-    training/rookies.csv, with any of ``seasons`` it lacks (and every season in ``refresh``) fetched."""
-    from puckscrape import _http
+    """Each season's rookies (season_rookies) with birth dates: the committed training/rookies.csv, with
+    any of ``seasons`` it lacks (and every season in ``refresh``) worked out again."""
     old = pd.read_csv(ROOKIES) if ROOKIES.exists() else pd.DataFrame(columns=["season", "player_id", "birth_date"])
     fetch = sorted((set(seasons) - set(old.season)) | set(refresh))
     frames = [old[~old.season.isin(fetch)]]
     for y in fetch:
-        rows, start = [], 0
         try:
-            while True:   # the API returns at most 100 rows a request whatever `limit` says (limit=-1 used to mean all)
-                d = _http.get_json(ROOKIE_API, params={"limit": 100, "start": start, "sort": "playerId",
-                                                       "cayenneExp": f"seasonId={y}{y + 1} and gameTypeId=2 and isRookie='1'"})
-                page = d.get("data", [])
-                rows += page
-                start += len(page)
-                if len(page) < 100 or start >= d.get("total", start + 1):
-                    break
-        except Exception as e:   # the stats API has rejected the isRookie filter before: keep what we have for the season
+            frames.append(season_rookies(y))
+        except Exception as e:   # keep what we have for the season rather than fail the job
             log.warning("rookies %s: not refreshed (%s)", y, e)
             frames.append(old[old.season == int(y)])
-            continue
-        frames.append(pd.DataFrame([{"season": int(y), "player_id": int(r["playerId"]), "birth_date": r.get("birthDate")}
-                                    for r in rows], columns=["season", "player_id", "birth_date"]))
     out = pd.concat(frames, ignore_index=True).sort_values(["season", "player_id"])
     out.to_csv(ROOKIES, index=False)
     return out

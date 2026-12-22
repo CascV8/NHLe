@@ -56,6 +56,13 @@ KEYS = {"hockeyallsvenskan": "allsvenskan", "extraliga": "czechia", "maxa-liga":
 # rows are kept in KEPT and read once, like HockeyDB's.
 SLOW = {"khl", "mhl"}
 KEPT = WEB / "prospect_kept_seasons.json"   # "<code>:<year>:<phase>" -> that finished season's rows (kept)
+# Leagues whose sites turn some machines away: Finland's answers GitHub's runners only now and then, and the Swiss
+# federation closed its API (December 2026). The last rows read are kept, the season under way included, and used
+# whenever the site refuses, so a refusal can't empty the players' cards.
+REFUSED = WEB / "prospect_refused_leagues.json"   # "<code>:<year>:<phase>" -> {"read": date, "rows": [...]}
+FLAKY = {"mestis", "suomi-sarja", "u20-sm-sarja", "u18-sm-sarja", "nl", "sl", "u21-elit"}
+# ...and the Swiss leagues are read from Elite Prospects instead, when it answers (from a home connection).
+EP_TABLES = {"nl": "nl", "sl": "sl", "u21-elit": "u21-elit"}
 # Elite Prospects fills in what the league sites leave out. Its Draft Center pool (the upcoming draft's prospects,
 # with birth dates) gives a draft-year player's country and current team; for everyone else still without a
 # country, EP's league table for his league this season does (matched by name and team).
@@ -152,9 +159,27 @@ def window(draft_year):
     return dt.date(draft_year - 19, 9, 16).isoformat(), dt.date(draft_year - 18, 9, 15).isoformat()
 
 
+def ep_table(code, y, phase):
+    """A league's skaters from Elite Prospects, as the league site would give them; None if EP won't answer."""
+    global EP_BLOCKED
+    if EP_BLOCKED or code not in EP_TABLES:
+        return None
+    try:
+        df = ps.eliteprospects.skaters(EP_TABLES[code], y, stats="regular" if phase == "regular" else "postseason")
+    except Exception as e:
+        EP_BLOCKED = True
+        log.info("Elite Prospects %s %d %s: %s", code, y, phase, str(e)[:80])
+        return None
+    if df.empty:   # EP sometimes answers with an empty page instead of refusing
+        return None
+    return df.rename(columns={"player_id": "ep", "tp": "pts", "nation": "nationality"})
+
+
 def tables(seasons, current=None):
     leagues = ps.leagues.leagues()
     kept = json.loads(KEPT.read_text(encoding="utf-8")) if KEPT.exists() else {}
+    refused = json.loads(REFUSED.read_text(encoding="utf-8")) if REFUSED.exists() else {}
+    refused = {k: v for k, v in refused.items() if int(k.split(":")[1]) in seasons}
     rows = []
     for code, country, level in zip(leagues.code, leagues.country, leagues.level):
         # men's club leagues, and the U20 and U18 World Championships
@@ -170,7 +195,12 @@ def tables(seasons, current=None):
                     df = ps.leagues.skaters(code, y, phase=phase)
                 except Exception as e:
                     log.info("%s %d %s: %s", code, y, phase, str(e)[:70])
-                    continue
+                    df = ep_table(code, y, phase)
+                    if df is None and slot in refused:
+                        rows += refused[slot]["rows"]
+                        log.info("%s: using the %d rows read on %s", slot, len(refused[slot]["rows"]), refused[slot]["read"])
+                    if df is None:
+                        continue
                 if df.empty:
                     continue
                 bcol = next((c for c in ("birthdate", "birth_date") if c in df), None)
@@ -182,11 +212,16 @@ def tables(seasons, current=None):
                         "name": r.get("player"), "key": name_key(r.get("player")), "born": birth(r.get(bcol)) if bcol else None,
                         "pos": position(r.get("position")), "team": r.get("team") or "",
                         "nation": nation_of(r.get("birthcntry")) or nation_of(r.get("nationality")),
-                        "site_id": None if site_id is None or site_id != site_id else site_id,
+                        "site_id": None if site_id is None or site_id != site_id else site_id, "ep": r.get("ep"),
                         "gp": int(r.get("gp") or 0), "g": int(r.get("g") or 0), "a": int(r.get("a") or 0), "pts": int(r.get("pts") or 0)})
                 if code in SLOW and current is not None and y != current:
                     kept[slot] = rows[start:]
+                if code in FLAKY:   # draft-age players, and those without a birth date (they may be)
+                    refused[slot] = {"read": dt.date.today().isoformat(), "rows": [
+                        r for r in rows[start:] if not isinstance(r["born"], str) or r["born"] >= f"{seasons[-1] - 18}-09-15"]}
                 log.info("%s %d %s: %d", code, y, phase, len(df))
+    REFUSED.write_text(json.dumps(dict(sorted(refused.items())), ensure_ascii=False, separators=(",", ":"), default=str),
+                       encoding="utf-8")
     KEPT.write_text(json.dumps(dict(sorted(kept.items())), ensure_ascii=False, separators=(",", ":"), default=str),
                     encoding="utf-8")
     return pd.DataFrame(rows)
@@ -349,9 +384,12 @@ def ep_league(name):
 
 def seed_births(t, pool, season):
     """Birth dates from EP's pool for rows without one (the Czech and Swiss sites publish none): the row's name is
-    a pool player's and it's at the team EP lists him with this season."""
+    a pool player's and it's at the team EP lists him with this season, or it's an EP row with his EP id."""
     if pool.empty:
         return t
+    by_id = {int(r.player_id): r.born for r in pool.itertuples() if pd.notna(r.player_id)}
+    ep = t.ep if "ep" in t else pd.Series([None] * len(t), index=t.index)
+    t = t.assign(born=[b if isinstance(b, str) or pd.isna(e) else by_id.get(int(e)) for b, e in zip(t.born, ep)])
     by_key = {k: g for k, g in pool.groupby("key")}
     born = list(t.born)
     for i, (b, k, team, y) in enumerate(zip(t.born, t.key, t.team, t.season)):

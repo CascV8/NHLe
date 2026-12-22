@@ -68,6 +68,31 @@ class TestSamePerson(unittest.TestCase):
                 self.assertTrue(prospects.ep_pool(2028).empty)   # a kept pool for another draft isn't used
         prospects.EP_BLOCKED = False
 
+    def test_a_refusal_uses_the_last_rows_read(self):
+        # Finland's site answers GitHub's runners only now and then: a refusal must not empty the cards
+        import json
+        import tempfile
+        from unittest import mock
+        leagues = pd.DataFrame([{"code": "u20-sm-sarja", "country": "Finland", "level": "junior"}])
+        table = pd.DataFrame([{"player": "Aatu Testi", "player_id": 1, "team": "Ilves", "birth_date": "2009-01-02", "position": "C",
+                               "gp": 20, "g": 5, "a": 6, "pts": 11}])
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(prospects, "KEPT", Path(d) / "k.json"), \
+                mock.patch.object(prospects, "REFUSED", Path(d) / "r.json"), \
+                mock.patch.object(prospects.ps.leagues, "leagues", return_value=leagues), \
+                mock.patch.object(prospects.ps.leagues, "skaters", return_value=table) as site:
+            first = prospects.tables([2026], current=2026)
+            site.side_effect = RuntimeError("403 error")
+            again = prospects.tables([2026], current=2026)
+            self.assertEqual(json.loads(first.to_json(orient="records")), json.loads(again.to_json(orient="records")))
+            self.assertEqual(again.pts.tolist(), [11, 11])   # regular season and playoffs
+
+    def test_an_elite_prospects_row_gets_its_birth_date_by_id(self):
+        pool = pd.DataFrame([{"key": "jonah neuenschwander", "player_id": 709625, "born": "2009-03-10", "team": "EHC Biel-Bienne"}])
+        t = pd.DataFrame([{"key": "jonah neuenschwander", "born": None, "team": "EHC Biel-Bienne", "season": y, "ep": e}
+                          for y, e in ((2025, 709625), (2026, 709625), (2026, 1000786))])
+        self.assertEqual([b if isinstance(b, str) else None for b in prospects.seed_births(t, pool.iloc[:1], 2030).born],
+                         ["2009-03-10", "2009-03-10", None])
+
     def test_same_team(self):
         self.assertTrue(prospects.same_team("HC Kometa Brno U20", "HC KOMETA BRNO"))
         self.assertTrue(prospects.same_team("CSKA Moskva", "CSKA"))

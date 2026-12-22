@@ -95,7 +95,7 @@ export function buildCard(spec, player, current) {
       let why = null;
       if (!key) why = "no factor";
       else if (tournament && (s.type !== "reg" || !model.tournaments.includes(key))) why = "not in this model";
-      return { ...s, key, factor: key ? spec.factors[key] : null, used: !why && s.gp > 0, why };
+      return { ...s, key, factor: key ? spec.factors[key] : null, era: spec.era?.[s.season] ?? 1, used: !why && s.gp > 0, why };
     });
     const used = rows.filter(r => r.used && !tournaments.has(r.key));
     const gp = used.reduce((t, r) => t + r.gp, 0);
@@ -104,13 +104,13 @@ export function buildCard(spec, player, current) {
     if (!out.played) return out;
     const poWeight = typeof spec.po_weight === "object" ? spec.po_weight[group] : spec.po_weight ?? 1;
     const w = r => r.type === "po" ? poWeight : 1;
-    out.nhlePts = used.reduce((t, r) => t + r.pts * r.factor * w(r), 0);
+    out.nhlePts = used.reduce((t, r) => t + r.pts * r.era * r.factor * w(r), 0);   // era: points in 2025-26 scoring
     out.pts84 = out.nhlePts / used.reduce((t, r) => t + r.gp * w(r), 0) * 84;
     // Each World Juniors this model uses: NHLe pts/84 at the tournament, its own term in the model.
     out.wjc = {};
     for (const r of rows.filter(r => r.used && tournaments.has(r.key))) {
       const w = out.wjc[r.key] ??= { pts: 0, gp: 0 };
-      w.pts += r.pts; w.gp += r.gp;
+      w.pts += r.pts * r.era; w.gp += r.gp;
     }
     for (const [k, w] of Object.entries(out.wjc)) out.wjc[k] = w.pts * spec.factors[k] / w.gp * 84;
     if (regGp < spec.min_gp) { out.unrated = `under ${spec.min_gp} games in rated leagues`; return out; }

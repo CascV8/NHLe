@@ -51,6 +51,7 @@ import unicodedata
 from pathlib import Path
 from string import Template
 
+import era
 import numpy as np
 import pandas as pd
 
@@ -252,6 +253,10 @@ def player_seasons():
                 stints.append((pid, end, kind, key, gp, pts))
     draft["nhl_gp"] = draft.playerId.map(nhl_gp).fillna(0)
     stints = pd.DataFrame(stints, columns=["playerId", "end", "kind", "league", "gp", "pts"])
+    # Era: every season's points restated in 2025-26's NHL scoring (training/era.py, CascV8/era-adjust), so a point
+    # in 2011-12 and one in 2025-26 count the same. The league factors come from same-season crossovers, so they
+    # already hold within a season; this carries them across seasons.
+    stints["pts"] = stints.pts * (stints.end - 1).map(era.factor)
     cover = pd.DataFrame(cover, columns=["playerId", "end", "league", "gp"])
     return draft, stints, cover
 

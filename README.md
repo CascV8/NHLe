@@ -6,10 +6,15 @@ points per 84 games, then gives two logistic-regression probabilities:
 - **NHL player**: reaches 200 NHL games
 - **Star**: a star by on-ice and individual expected goals, scored with our
   [xG model](https://github.com/CascV8/xG-model) ([`training/xg_star.py`](training/xg_star.py)): a season's
-  value is his 5-on-5 net xG relative to his teammates plus his own xG above average, per game × 84;
-  each season's star line is the Pareto split ("What's a point worth?"), about the top 22% of regulars
-  at the position. He's a star once his best 3 seasons average above the line, or after one season in
-  the top 5% on what repeats year to year ([`training/stars.json`](training/stars.json) lists them).
+  value is his 5-on-5 net xG relative to his teammates (half weight for forwards) plus his own xG and 5-on-5
+  primary assists above the average regular at his position, per game × 84. The star line each season is the
+  top 10% of regulars at his position. He's a star once his best 3 seasons average above their lines, or after
+  one season 10+ above the line, or after a rookie season above it before he's 21
+  ([`training/stars.json`](training/stars.json) lists them). One definition, every season and both positions;
+  seasons before 2010-11 (no shift charts, so no xG) aren't rated.
+- **Era**: points, assists and xG are restated in the 2025-26 scoring environment, season by season, from
+  [era-adjust](https://github.com/CascV8/era-adjust) ([`training/era.py`](training/era.py)), so a 2011-12 season
+  and a 2025-26 one count the same. NHLe pts/84 in these models, and in the scripts' prompts, means 2025-26 points.
 
 There is one model per position and season relative to the draft year, D-1 (age ~17) through
 D+5 (age ~23), each fit on the 2006–2018 draft classes (see [Training](#training)).

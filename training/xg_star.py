@@ -38,14 +38,17 @@ Quinn Hughes, Hutson, Celebrini...), while those who crossed it at 21 or older
 often didn't (Vatanen, Parayko, Butcher, Bunting). The season it happens is when
 the website confirms him at 100%.
 
-Before 2010-11 there are no shift charts, so no xG: a regular season (40+ games)
-then counts as a star season at 100+ NHL points per 84 games for a forward or 75+
-for a defenseman. Since 2010-11, 95% of the forwards and 94% of the defensemen at
-those rates became stars by xG. It dates Crosby, Ovechkin and Malkin from their
-early seasons rather than 2010-11.
+Seasons before 2010-11 are not rated: there are no shift charts, so no xG, and no other rule stands in for it.
+One definition covers every season and both positions; training/stars.json carries it as text.
+
+Era: each season's values are restated in the 2025-26 scoring environment (training/era.py, the season factors
+of github.com/CascV8/era-adjust). Assists scale by the NHL's assists per team-game. The xG terms scale by the
+league's 5-on-5 xG per team-game against 2025-26's, not by goals: the xG model's level has its own drift (a 15% drop
+in 2019-20 while goals rose), and its terms are already relative to teammates or the season's average regular, so
+only their size needs to be comparable, for the PEAK margin and for averaging seasons.
 
 Writes training/data/xg_games/<season>/<game>.parquet (cache, not committed),
-training/primary_assists.csv, training/rookies.csv, training/pre_xg_seasons.csv, training/xg_seasons.csv
+training/primary_assists.csv, training/rookies.csv, training/xg_seasons.csv
 and training/stars.json.
 """
 
@@ -59,6 +62,8 @@ import numpy as np
 import pandas as pd
 import puckscrape as ps
 
+import era
+
 HERE = Path(__file__).resolve().parent
 CACHE = HERE / "data" / "xg_games"
 MIN_GP = 40           # games (of an 82-game season; scaled for shorter ones) to be a regular
@@ -68,8 +73,14 @@ BEST_N = 3            # a star's best 3 seasons average above the line...
 PEAK = 10.0           # ...or one season this far above it confirms him at once
 FORWARD_ONICE = 0.5   # weight on a forward's on-ice term (defensemen 1)
 YOUNG_ROOKIE = 21     # ...or a rookie season above the line before this age (on September 15)
-PRE_XG = range(2000, 2010)          # seasons before the shift charts: confirmed by scoring instead
-PRE_XG_PTS84 = {"F": 100, "D": 75}  # NHL points per 84 games, 40+ games
+DEFINITION = (
+    "Season (start year) each skater was confirmed a star, from 2010-11 on (the shift charts that on-ice xG needs): "
+    "a season's value is his 5-on-5 on-ice net xG against his team without him (half weight for forwards), his own "
+    "xG above the average regular at his position, and his 5-on-5 primary assists above it, per 84 games, restated in "
+    "the 2025-26 scoring environment (CascV8/era-adjust; xG by the league's xG level). The star line is the top 10% of "
+    "regulars at his position that season. He's confirmed once his best 3 regular seasons average above their lines "
+    "(seasons he lacks count as zero value), or one season 10+ above the line, or a rookie season above it before "
+    "he's 21 on September 15. Seasons before 2010-11 are not rated.")
 MIN_SEASON_GAMES = 41 # a season under way counts once teams are halfway through (no 15-game hot starts)
 log = logging.getLogger("xg_star")
 
@@ -271,29 +282,24 @@ def rookies(seasons, refresh=()):
     fetch = sorted((set(seasons) - set(old.season)) | set(refresh))
     frames = [old[~old.season.isin(fetch)]]
     for y in fetch:
-        d = _http.get_json(ROOKIE_API, params={"limit": -1, "cayenneExp": f"seasonId={y}{y + 1} and gameTypeId=2 and isRookie='1'"})
+        rows, start = [], 0
+        try:
+            while True:   # the API returns at most 100 rows a request whatever `limit` says (limit=-1 used to mean all)
+                d = _http.get_json(ROOKIE_API, params={"limit": 100, "start": start, "sort": "playerId",
+                                                       "cayenneExp": f"seasonId={y}{y + 1} and gameTypeId=2 and isRookie='1'"})
+                page = d.get("data", [])
+                rows += page
+                start += len(page)
+                if len(page) < 100 or start >= d.get("total", start + 1):
+                    break
+        except Exception as e:   # the stats API has rejected the isRookie filter before: keep what we have for the season
+            log.warning("rookies %s: not refreshed (%s)", y, e)
+            frames.append(old[old.season == int(y)])
+            continue
         frames.append(pd.DataFrame([{"season": int(y), "player_id": int(r["playerId"]), "birth_date": r.get("birthDate")}
-                                    for r in d.get("data", [])], columns=["season", "player_id", "birth_date"]))
+                                    for r in rows], columns=["season", "player_id", "birth_date"]))
     out = pd.concat(frames, ignore_index=True).sort_values(["season", "player_id"])
     out.to_csv(ROOKIES, index=False)
-    return out
-
-
-PRE_XG_FILE = HERE / "pre_xg_seasons.csv"   # NHL regular seasons 2000-01 to 2009-10, committed
-
-
-def pre_xg_seasons():
-    """Every skater's NHL regular season before 2010-11: games, points and position (the NHL's summary
-    report), fetched once and kept in training/pre_xg_seasons.csv."""
-    if PRE_XG_FILE.exists():
-        return pd.read_csv(PRE_XG_FILE)
-    frames = []
-    for y in PRE_XG:
-        df = ps.nhl.skater_stats(int(y))
-        if len(df):   # 2004-05 was the lockout
-            frames.append(df[["player_id", "position_code", "games_played", "points"]].assign(season=int(y)))
-    out = pd.concat(frames, ignore_index=True)[["season", "player_id", "position_code", "games_played", "points"]]
-    out.to_csv(PRE_XG_FILE, index=False)
     return out
 
 
@@ -322,14 +328,23 @@ def seasons(refresh=()):
     s["ixg_pg"] = s.ixg / s.gp
     avg_ixg = s[s.regular].groupby(["season", "pos"]).ixg_pg.mean().rename("avg_ixg_pg")
     s = s.merge(avg_ixg.reset_index(), on=["season", "pos"], how="left")
-    s["onice_value"] = s.rel60 * (s.toi5 / s.gp / 3600) * SEASON_GAMES
-    s["own_value"] = (s.ixg_pg - s.avg_ixg_pg) * SEASON_GAMES
+    # Era: every term is restated in the reference season's scoring (era.REF), so a season's value, the line and
+    # the PEAK margin mean the same in 2011 as in 2025. xG terms scale by the league's 5-on-5 xG per team-game
+    # against the reference season's (the xG model's level moves on its own: it drops 15% in 2019-20 while goals
+    # rose); assists by the NHL's assists per team-game (CascV8/era-adjust, via training/era.py).
+    lg = pt.groupby(["season", "team"]).agg(xgf=("xgf", "sum"), tg=("team_gp", "first")).groupby("season").sum()
+    level = (lg.xgf / 5) / lg.tg
+    xg_factor = (level[era.REF] / level) if era.REF in level.index else level * 0 + 1
+    s["xg_factor"] = s.season.map(xg_factor).fillna(1.0)
+    s["assist_factor"] = s.season.map(lambda y: era.factor(y, "assist"))
+    s["onice_value"] = s.rel60 * (s.toi5 / s.gp / 3600) * SEASON_GAMES * s.xg_factor
+    s["own_value"] = (s.ixg_pg - s.avg_ixg_pg) * SEASON_GAMES * s.xg_factor
     pa = primary_assists(sorted(set(s.season)), refresh)
     s = s.merge(pa, on=["season", "player_id"], how="left")
     s["pa5_pg"] = (s.pa5 / s.games_played).fillna(0)
     avg_pa = s[s.regular].groupby(["season", "pos"]).pa5_pg.mean().rename("avg_pa5_pg")
     s = s.merge(avg_pa.reset_index(), on=["season", "pos"], how="left")
-    s["play_value"] = (s.pa5_pg - s.avg_pa5_pg) * SEASON_GAMES
+    s["play_value"] = (s.pa5_pg - s.avg_pa5_pg) * SEASON_GAMES * s.assist_factor
     s["value"] = s.onice_value * np.where(s.pos == "F", FORWARD_ONICE, 1.0) + s.own_value + s.play_value
     s["cut"], s["star_share"] = np.inf, np.nan
     for (y, p), grp in s[s.regular].groupby(["season", "pos"]):
@@ -355,22 +370,11 @@ def seasons(refresh=()):
                     or (len(best) == BEST_N and np.mean(best) >= 0):
                 confirmed[pid] = int(season)
                 break
-    # Before the shift charts: a season at the scoring rate that nearly always means a star confirms one
-    pre = pre_xg_seasons()
-    pre = pre[pre.games_played >= 40]
-    rate = pre.points / pre.games_played * SEASON_GAMES
-    line = np.where(pre.position_code == "D", PRE_XG_PTS84["D"], PRE_XG_PTS84["F"])
-    for pid, y in pre[rate >= line].groupby("player_id").season.min().items():
-        confirmed[int(pid)] = min(confirmed.get(int(pid), int(y)), int(y))
     s = s.drop(columns="toi5").round(4)
     s.to_csv(HERE / "xg_seasons.csv", index=False)
     stars = pd.Series(confirmed, dtype=int)
     (HERE / "stars.json").write_text(json.dumps({
-        "about": "Season (start year) each skater was confirmed a star by on-ice and individual xG "
-                 "and 5-on-5 primary assists (training/xg_star.py): his best 3 regular seasons average above that "
-                 "season's star line (the top 10% of regulars at his position), or one season 10+ above it, or "
-                 "a rookie season above it before he's 21; before 2010-11 (no xG), a season at 100+ NHL points per 84 "
-                 "games for a forward or 75+ for a defenseman.",
+        "about": DEFINITION,
         "stars": {str(int(k)): int(v) for k, v in stars.items()}}, indent=0), encoding="utf-8")
     share = s[s.regular].groupby(["pos"]).star_share.mean()
     print(f"{len(s)} player-seasons {s.season.min()}-{s.season.max()}; star line ~top {share['F']:.0%} of F, "

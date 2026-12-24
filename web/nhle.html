@@ -19,6 +19,7 @@
 }
 
 * { box-sizing: border-box }
+html { scrollbar-gutter: stable; }   /* a short list has no page scrollbar: keep the page from shifting */
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 var(--body); }
 .wrap { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
@@ -46,6 +47,7 @@ label { display: inline-flex; gap: 6px; align-items: center; font: 600 .78rem va
 
 .pick { display: inline; padding: 0; border: 0; background: none; color: var(--ink); font: 600 1em var(--body);
   cursor: pointer; text-align: left; }
+td .pick { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .pick:hover { text-decoration: underline; }
 .dim { color: var(--muted); }
 .msg { color: var(--muted); padding: 10px 0; }
@@ -58,14 +60,17 @@ label { display: inline-flex; gap: 6px; align-items: center; font: 600 .78rem va
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
 .browse { margin-top: 28px; }
 .bar-row { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; margin-bottom: 10px; }
-/* Tables are sized to their columns, like the microstats index, rather than stretched across the page. */
+/* Tables fill the page's width with fixed columns (a <colgroup>), so every draft class and league is laid out the
+   same whatever its names; a value too long for its column ends in "…" with the whole of it on hover. */
 .table { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; max-height: 560px; overflow-y: auto;
-  width: fit-content; max-width: 100%; }
-table { border-collapse: collapse; width: auto; font-size: .88rem; font-variant-numeric: tabular-nums; }
+  scrollbar-gutter: stable; }
+table { border-collapse: collapse; table-layout: fixed; width: 100%; font-size: .88rem; font-variant-numeric: tabular-nums; }
 th { font: 600 .74rem var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); text-align: right;
   padding: 8px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; position: sticky; top: 0; background: var(--surface); }
 td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td, th { overflow: hidden; text-overflow: ellipsis; }
 th.l, td.l { text-align: left; }
+.browse table { min-width: 780px; }   /* a phone scrolls the table rather than crushing its columns */
 tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: var(--track); }
 /* Draft class: a divider row where each round starts (pick order only). */
@@ -149,11 +154,16 @@ tr.round td { z-index: 1; }
 .line .none { position: absolute; top: 45%; transform: translateX(-50%); color: var(--muted); }
 .line .ax { position: absolute; left: 0; top: 4px; font-size: .7rem; color: var(--muted); }
 
-.detail { padding: 12px 16px 14px; border-top: 1px solid var(--line); }
+/* Under the graphic: the season table, and the comparables beside it. */
+.detail { padding: 12px 16px 14px; border-top: 1px solid var(--line); display: grid; gap: 12px;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.detail .table { scrollbar-gutter: auto; }
+.comps { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; min-height: 120px; }
+.comps h3 { font: 600 .74rem var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0; }
+.comps p { margin: auto; font-weight: 600; color: var(--muted); }
+@media (max-width: 700px) { .detail { grid-template-columns: minmax(0, 1fr); } }
 .detail td.off { color: var(--muted); }
 .detail tr.sep td { border-top: 2px solid var(--line); }
-.notes { color: var(--muted); font-size: .86rem; max-width: 80ch; display: grid; gap: 6px; margin-top: 14px; }
-.notes p { margin: 0; }
 </style>
 </head>
 <body>
@@ -191,12 +201,11 @@ tr.round td { z-index: 1; }
       <label for="league-season" data-for="league" hidden>Season <select id="league-season"></select></label>
     </div>
     <div class="table"><table>
+      <colgroup id="browse-cols"></colgroup>
       <thead id="browse-head"></thead>
-      <tbody id="browse-rows"><tr><td class="l msg">Loading…</td></tr></tbody>
+      <tbody id="browse-rows"><tr><td class="l msg" colspan="9">Loading…</td></tr></tbody>
     </table></div>
   </section>
-
-  <div class="notes" id="notes"></div>
 </div>
 
 <script type="module">
@@ -355,7 +364,7 @@ function renderCard(p, c) {
   const detail = c.seasons.flatMap(s => s.rows.length ? s.rows.map((r, j) => `<tr class="${j === 0 ? "sep" : ""}">
       <td class="l">${j === 0 ? `<b>${s.label}</b> <span class="dim">${seasonName(s.year)}</span>` : ""}</td>
       <td class="l${r.used ? "" : " off"}">${esc(leagueName(r.league))}${r.type === "po" ? " <span class='dim'>playoffs</span>" : ""}</td>
-      <td class="l${r.used ? "" : " off"}">${esc(r.team)}</td>
+      <td class="l${r.used ? "" : " off"}" title="${esc(r.team)}">${esc(r.team)}</td>
       <td>${r.gp}</td><td>${r.pts}</td>
     </tr>`) : []).join("");
 
@@ -375,9 +384,11 @@ function renderCard(p, c) {
     <div class="cols labels">${labels}</div>
     <div class="line">${line}</div>
     <div class="detail"><div class="table" style="max-height:none"><table>
+      ${colgroup([25, 25, 28, 11, 11])}
       <thead><tr><th class="l">Season</th><th class="l">League</th><th class="l">Team</th><th>GP</th><th>PTS</th></tr></thead>
       <tbody>${detail || `<tr><td class="l msg" colspan="5">No seasons between ${seasonName(c.draftYear - 2)} and ${seasonName(c.draftYear + 4)}.</td></tr>`}</tbody>
-    </table></div></div>
+    </table></div>
+      <section class="comps"><h3>Comparables</h3><p>Coming soon</p></section></div>
   </article>
   <p class="dim" style="font-size:.84rem;margin:0">${played.some(s => s.inProgress) ? "* Season in progress: a few games swing the odds a lot. " : ""}Source: ${p.src === "ep" ? "Elite Prospects" : "NHL"}.</p>`;
 }
@@ -531,8 +542,12 @@ async function linkMicrostats(p) {
 
 // ── Browse ─────────────────────────────────────────────────────────────────────────────────────
 let tab = "draft";
+// Column widths, as shares of the table: the same for every class or league, so the table never changes size.
+const colgroup = widths => `<colgroup>${widths.map(w => `<col style="width:${w}%">`).join("")}</colgroup>`;
+const DRAFT_WIDTHS = [6, 22, 7, 7, 31, 7, 7, 7, 6], LEAGUE_WIDTHS = [27, 7, 12, 26, 7, 7, 7, 7];
+const setCols = widths => { $("browse-cols").outerHTML = colgroup(widths).replace("<colgroup", '<colgroup id="browse-cols"'); };
 const row = cells => `<tr>${cells.map(([v, l]) => `<td class="${l ? "l" : ""}">${v}</td>`).join("")}</tr>`;
-const pickBtn = p => `<button type="button" class="pick" data-src="${p.src}" data-id="${esc(p.id)}">${esc(p.name)}</button>`;
+const pickBtn = p => `<button type="button" class="pick" data-src="${p.src}" data-id="${esc(p.id)}" title="${esc(p.name)}">${esc(p.name)}</button>`;
 
 // Flags for the NHL's 3-letter country codes (flagcdn.com, by 2-letter code). Unknown codes stay as text.
 const ISO2 = {
@@ -633,6 +648,7 @@ function renderDraft() {
     }
     return (a.overall ?? Infinity) - (b.overall ?? Infinity);
   });
+  setCols(DRAFT_WIDTHS);
   const arrow = k => k === key ? ` <span class="arrow">${dir === 1 ? "▲" : "▼"}</span>` : "";
   $("browse-head").innerHTML = "<tr>" + DRAFT_COLS.map(([k, name, cls]) =>
     `<th${cls ? ` class="${cls}"` : ""} data-sort="${k}" title="Sort by ${name}" aria-sort="${k === key ? (dir === 1 ? "ascending" : "descending") : "none"}">${name}${arrow(k)}</th>`).join("") + "</tr>";
@@ -649,8 +665,8 @@ function renderDraft() {
       : o.nhler == null ? '<td class="pct">–</td><td class="pct">–</td><td class="l dim" title="No rated season">–</td>'
       : pctCell(o.star, "--star") + pctCell(o.nhler, "--nhler") + `<td class="l dim">${esc(o.label)}</td>`;
     return divider + row([[p.overall ?? ""], [pickBtn(p), 1], [esc(p.pos), 1], [teamLogo(p.team), 1],
-      [`${esc(p.club)} <span class="dim">${esc(leagueName(p.league))}</span>`, 1], [flag(p.nation), 1]]).replace("</tr>", outcome + "</tr>");
-  }).join("") || `<tr><td class="l msg">No picks for that year.</td></tr>`;
+      [`<span title="${esc(`${p.club ?? ""} ${leagueName(p.league)}`)}">${esc(p.club)} <span class="dim">${esc(leagueName(p.league))}</span></span>`, 1], [flag(p.nation), 1]]).replace("</tr>", outcome + "</tr>");
+  }).join("") || `<tr><td class="l msg" colspan="9">No picks for that year.</td></tr>`;
 }
 
 // The next two draft classes (web/prospects.py, refreshed monthly): every skater on the league sites born
@@ -686,7 +702,7 @@ async function browse() {
   if (tab !== "draft") draftToken++;   // stop filling in a draft class we've left
   for (const b of document.querySelectorAll("[data-tab]")) b.setAttribute("aria-pressed", b.dataset.tab === tab);
   for (const l of document.querySelectorAll("[data-for]")) l.hidden = l.dataset.for !== tab;
-  $("browse-rows").innerHTML = `<tr><td class="l msg">Loading…</td></tr>`;
+  $("browse-rows").innerHTML = `<tr><td class="l msg" colspan="9">Loading…</td></tr>`;
   try {
     if (tab === "draft") {
       const token = ++draftToken, year = +$("draft-year").value, future = year > CURRENT;
@@ -694,7 +710,7 @@ async function browse() {
       if (future) {
         const cls = (await loadProspects()).classes[String(year)];
         if (token !== draftToken) return;
-        if (!cls) { $("browse-rows").innerHTML = `<tr><td class="l msg">The ${year} class isn't listed yet.</td></tr>`; return; }
+        if (!cls) { $("browse-rows").innerHTML = `<tr><td class="l msg" colspan="9">The ${year} class isn't listed yet.</td></tr>`; return; }
         const lists = Object.keys(cls.rankings);
         $("draft-rank").innerHTML = `<option value="">Model (star %)</option>` + lists.map(l => `<option>${esc(l)}</option>`).join("");
         draftList = prospectRows(cls);
@@ -710,12 +726,13 @@ async function browse() {
       loadOutcomes(draftList, token);
     } else {
       const list = await api("league", { league: $("league").value, season: $("league-season").value });
+      setCols(LEAGUE_WIDTHS);
       $("browse-head").innerHTML = `<tr><th class="l">Player</th><th class="l">Pos</th><th class="l">Born</th><th class="l">Team</th><th>GP</th><th>G</th><th>A</th><th>PTS</th></tr>`;
       $("browse-rows").innerHTML = list.map(p => row([[pickBtn(p), 1], [esc(p.pos), 1], [p.born ?? "", 1], [esc(p.team), 1],
-        [p.gp], [p.g], [p.a], [`<b>${p.pts}</b>`]])).join("") || `<tr><td class="l msg">No players.</td></tr>`;
+        [p.gp], [p.g], [p.a], [`<b>${p.pts}</b>`]])).join("") || `<tr><td class="l msg" colspan="9">No players.</td></tr>`;
     }
   } catch (err) {
-    $("browse-rows").innerHTML = `<tr><td class="l msg err">Couldn't load the list (${esc(err.message)}).</td></tr>`;
+    $("browse-rows").innerHTML = `<tr><td class="l msg err" colspan="9">Couldn't load the list (${esc(err.message)}).</td></tr>`;
   }
 }
 document.addEventListener("click", e => {
@@ -753,13 +770,9 @@ $("draft-year").innerHTML = `<option>${CURRENT + 2}</option><option>${CURRENT + 
   years.map(y => `<option${y === CURRENT ? " selected" : ""}>${y}</option>`).join("");
 $("league-season").innerHTML = years.map(y => `<option value="${y}">${seasonName(y)}</option>`).join("");
 $("league").innerHTML = LEAGUES.map(([slug, name]) => `<option value="${slug}">${esc(name)}</option>`).join("");
-$("notes").innerHTML = `<p id="src-note"></p>`;
 
 api("sources", {}).then(s => { SOURCES = s; }).catch(() => {}).finally(() => {
   $("league-tab").hidden = !SOURCES.ep;
-  $("src-note").innerHTML = SOURCES.ep
-    ? "Player data: Elite Prospects (search and leagues), with NHL draft lists."
-    : "Player data: the NHL's API, which has drafted and signed players only. Undrafted and pre-draft prospects need Elite Prospects.";
   $("q").placeholder = SOURCES.ep ? "Search any player" : "Search a drafted player";
   browse();
 });

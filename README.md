@@ -70,7 +70,8 @@ The World Juniors aren't pooled into pts/84, where 7 games would barely move 60 
 play. Each tournament a model uses is its own fitted term: making the team adds `PLAYED` to the
 log-odds, and scoring there adds `PER_PTS84` per NHLe pts/84 at the tournament. The WJC-20 terms
 also depend on the player's age at the tournament: one line in age per position, fit across D-1
-to D+2, so making an under-20 team at 17 counts for more than at 19
+to D+2, so making an under-20 team at 17 counts for more than at 19, while points there count the
+same at any age
 ([`training/REPORT.md`](training/REPORT.md) lists them all). D+2 to D+5 also ask whether the player has
 already reached 200 GP or had a star season, and if so report that outcome as 100%. On the website a
 confirmed star (training/stars.json) shows 100% from the season he was confirmed, at any age.

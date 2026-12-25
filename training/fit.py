@@ -21,12 +21,14 @@ Feature:  NHLe pts/84 for the season N years from the draft: regular season +
 WJC:      The World Juniors are not pooled into pts/84, where 7 games would be
           drowned by 60 league games. Each tournament a model uses gets its own
           two terms, fit with the rest: PLAYED (made the team) and PER_PTS84
-          (times that tournament's NHLe pts/84). The WJC-20 terms also depend on
+          (times that tournament's NHLe pts/84). The WJC-20's PLAYED also depends on
           the player's age at the tournament (Jan 1): a 17-year-old making an
-          under-20 team means more than a 19-year-old doing it. They're a line in
+          under-20 team means more than a 19-year-old doing it. It's a line in
           age, fit jointly across D-1 to D+2 per position, so the rare 17-year-olds
-          borrow from the trend instead of resting on a dozen players. A light
-          ridge (WJC_RIDGE) keeps small terms near zero.
+          borrow from the trend instead of resting on a dozen players. PER_PTS84 is
+          the same at every age: with an age slope of its own it went negative under
+          18, so a 17-year-old's points counted against him. A light ridge
+          (WJC_RIDGE) keeps small terms near zero.
 Outcomes: NHL player = 200+ NHL regular-season games (through the latest season).
           Star = NHL player whose best 3 regular seasons (40+ games) average above
           that season's star line, the top 10% of regulars at his position, on
@@ -39,7 +41,7 @@ Model:    log-odds = INTERCEPT + COEF * shape(pts84) + sum over WJCs (PLAYED + P
           shape = pts84, log(1 + pts84) or sqrt(pts84), picked per model and
           outcome by cross-validated log loss (a straight line in raw pts84
           under-rates 10-25 NHLe seasons),
-          with WJC-20's PLAYED and PER_PTS84 each + slope * (age - 19), for each
+          with WJC-20's PLAYED + slope * (age - 19), for each
           outcome separately.
 """
 
@@ -64,7 +66,7 @@ MIN_GP = 10
 MIN_COVERAGE = 0.5
 WJC_RIDGE = 1.0                # L2 penalty on the WJC terms: a N(0, 1) prior on PLAYED and
 WJC_SCALE = 20.0               # on PER_PTS84 per 20 NHLe pts/84 (about the spread of WJC scoring)
-WJC_AGE_CENTER = 19.0          # WJC-20 terms are a line in age at the tournament, centred here
+WJC_AGE_CENTER = 19.0          # WJC-20's PLAYED is a line in age at the tournament, centred here
 # A playoff game's weight in pts/84, per position: best of PO_SWEEP (see po_sweep.json)
 PO_WEIGHT = {"F": 1.5, "D": 1.25}
 PO_SWEEP = [1.0, 1.25, 1.5, 2.0, 2.5, 3.0]
@@ -306,30 +308,30 @@ def design(sample, tourn, factors, kind="linear"):
 
 
 def wjc20_cols(sample, factors):
-    """The WJC-20 columns shared across D-1..D+2: PLAYED, NHLe pts/84, and each
+    """The WJC-20 columns shared across D-1..D+2: PLAYED, NHLe pts/84, and PLAYED
     times (age - WJC_AGE_CENTER)."""
     gp = sample["wjc-20_gp"].to_numpy()
     played = (gp > 0).astype(float)
     w84 = np.divide(sample["wjc-20_pts"].to_numpy() * factors["wjc-20"] * 84, gp, out=np.zeros(len(gp)), where=gp > 0)
     a = sample.wjc_age.to_numpy() - WJC_AGE_CENTER
-    return np.column_stack([played, w84, played * a, w84 * a])
+    return np.column_stack([played, w84, played * a])
 
 
-WJC20_RIDGE = [WJC_RIDGE, WJC_RIDGE * WJC_SCALE ** 2, WJC_RIDGE, WJC_RIDGE * WJC_SCALE ** 2]
+WJC20_RIDGE = [WJC_RIDGE, WJC_RIDGE * WJC_SCALE ** 2, WJC_RIDGE]
 
 
 def joint_design(group, factors, shapes):
     """Stack the models in ``group`` (one position, every model with the WJC-20):
     each keeps its own intercept, pts/84 (in its own shape) and WJC-18 columns,
-    and all share the four WJC-20 columns at the end."""
+    and all share the WJC-20 columns at the end."""
     owns = [design(m["sample"], [t for t in m["tourn"] if t != "wjc-20"], factors, shapes[m["rel"]]) for m in group]
     n = sum(len(o) for o in owns)
-    X = np.zeros((n, sum(o.shape[1] for o in owns) + 4))
+    X = np.zeros((n, sum(o.shape[1] for o in owns) + len(WJC20_RIDGE)))
     rows, col, r0 = [], 0, 0
     for m, o in zip(group, owns):
         r1 = r0 + len(o)
         X[r0:r1, col:col + o.shape[1]] = o
-        X[r0:r1, -4:] = wjc20_cols(m["sample"], factors)
+        X[r0:r1, -len(WJC20_RIDGE):] = wjc20_cols(m["sample"], factors)
         rows.append((r0, r1, col, col + o.shape[1]))
         col, r0 = col + o.shape[1], r1
     ridge = np.concatenate([ridge_for([t for t in m["tourn"] if t != "wjc-20"]) for m in group] + [WJC20_RIDGE])
@@ -411,7 +413,8 @@ def old_predict(old, prefix, sample, tourn):
     age_terms = getattr(old, f"{prefix}_WJC_AGE", {})
     if "wjc-20" in tourn and "wjc-20" in age_terms:
         cols = wjc20_cols(sample, factors)
-        z += cols[:, 2] * age_terms["wjc-20"][0] + cols[:, 3] * age_terms["wjc-20"][1]
+        slope, per_pts = age_terms["wjc-20"]     # older scripts also have an age slope on the points
+        z += cols[:, 2] * slope + cols[:, 1] * (sample.wjc_age.to_numpy() - WJC_AGE_CENTER) * per_pts
     return sigmoid(z)
 
 
@@ -498,7 +501,7 @@ def fit_models(draft, stints, cover, factors, po_weight, quiet=False):
         classes = np.concatenate([m["sample"].draftYear.to_numpy() for m in group])
         for target in ("nhler", "star"):
             X, ridge, rows = joint_design(group, factors, {m["rel"]: m["shape"][target] for m in group})
-            shared = list(range(X.shape[1] - 4, X.shape[1]))
+            shared = list(range(X.shape[1] - len(WJC20_RIDGE), X.shape[1]))
             y = np.concatenate([m["sample"][target].to_numpy() for m in group])
             beta = fit_logistic(X, y, ridge)
             cvp = cv_predict(X, y, classes, ridge)
@@ -529,8 +532,8 @@ def fit_models(draft, stints, cover, factors, po_weight, quiet=False):
                 score = Xj @ beta
                 wjc = {t: [round(float(beta[2 + 2 * i]), 6), round(float(beta[3 + 2 * i]), 6)]
                        for i, t in enumerate(others)}
-                wjc["wjc-20"] = [round(float(beta[-4]), 6), round(float(beta[-3]), 6)]
-                wjc_age = {"wjc-20": [round(float(beta[-2]), 6), round(float(beta[-1]), 6)]}
+                wjc["wjc-20"] = [round(float(beta[-3]), 6), round(float(beta[-2]), 6)]
+                wjc_age = {"wjc-20": [round(float(beta[-1]), 6), 0.0]}   # points count the same at every age
             else:
                 beta = fit_logistic(X, y, ridge)
                 score, cvp = X @ beta, cv_predict(X, y, classes, ridge)
@@ -669,22 +672,22 @@ def write_report(out, draft):
         "",
         "### WJC-20, by age at the tournament",
         "",
-        f"One line in age (on January 1) per position, fit jointly across D-1 to D+2: `played` and `per_pts84` "
-        f"each move by a slope per year away from {WJC_AGE_CENTER:.0f}. Cells are the total log-odds at "
+        f"One line in age (on January 1) per position, fit jointly across D-1 to D+2: `played` "
+        f"moves by a slope per year away from {WJC_AGE_CENTER:.0f}; `per_pts84` is the same at every age. Cells are the total log-odds at "
         "0 / 20 / 40 NHLe pts/84.",
         "",
-        "| Position | Outcome | played (at 19) | per year | per_pts84 (at 19) | per year | age 17 | age 18 | age 19 | age 20 |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        "| Position | Outcome | played (at 19) | per year | per_pts84 | age 17 | age 18 | age 19 | age 20 |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
     for pos in ("F", "D"):
         r = next(m for m in out["models"] if m["pos"] == pos and "wjc-20" in m["tournaments"])
         for target in ("nhler", "star"):
             a, b = r[target]["wjc"]["wjc-20"]
-            sa, sb = r[target]["wjc_age"]["wjc-20"]
-            ages = [" / ".join(f"{a + sa * (age - WJC_AGE_CENTER) + (b + sb * (age - WJC_AGE_CENTER)) * x:+.2f}"
+            sa = r[target]["wjc_age"]["wjc-20"][0]
+            ages = [" / ".join(f"{a + sa * (age - WJC_AGE_CENTER) + b * x:+.2f}"
                                for x in (0, 20, 40)) for age in (17, 18, 19, 20)]
             lines.append(f"| {'Forwards' if pos == 'F' else 'Defense'} | {'NHLer' if target == 'nhler' else 'Star'} | "
-                         f"{a:+.3f} | {sa:+.3f} | {b:+.4f} | {sb:+.4f} | " + " | ".join(ages) + " |")
+                         f"{a:+.3f} | {sa:+.3f} | {b:+.4f} | " + " | ".join(ages) + " |")
     lines += ["", "Players at the WJC-20 in each model's sample, and their median age:", ""]
     lines += [f"- {'Fwd' if r['pos'] == 'F' else 'Def'} D{r['rel']:+d}".replace("D+0", "DY") +
               f": {r['wjc_played']['wjc-20']} (median {r['wjc_age_median']})"

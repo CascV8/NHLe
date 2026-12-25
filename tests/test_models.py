@@ -79,6 +79,17 @@ class TestModels(unittest.TestCase):
                 self.assertEqual(m.p_nhler(30, {"not-a-tournament": 50}), m.p_nhler(30))
                 self.assertEqual(m.p_nhler(30, {}), m.p_nhler(30))
 
+    def test_wjc20_points_never_hurt(self):
+        # The points once had an age slope, which made a 17-year-old's WJC-20 points lower his odds
+        for name, m in MODELS.items():
+            if "wjc-20" not in m.TOURNAMENTS:
+                continue
+            for age in (16.3, 17, 18, 19, 20):
+                for f in (m.p_nhler, m.p_star):
+                    with self.subTest(model=name, age=age, f=f.__name__):
+                        p = [f(20, {"wjc-20": x}, age) for x in range(0, 100, 5)]
+                        self.assertEqual(p, sorted(p))
+
     def test_tournaments_not_a_league_choice(self):
         for name, m in MODELS.items():
             for t in m.TOURNAMENTS:

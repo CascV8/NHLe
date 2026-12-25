@@ -35,9 +35,9 @@ import sys
 # ── Model coefficients ── fit by training/fit.py, see training/REPORT.md ─────
 # log-odds = INTERCEPT + COEF * shape(pts/84), plus for each World Juniors played:
 #            PLAYED + PER_PTS84 * (that tournament's NHLe pts/84)
-# For the WJC-20, PLAYED and PER_PTS84 each also move by *_WJC_AGE per year of
-# age at the tournament (Jan 1) away from WJC_AGE_CENTER: making an under-20
-# team at 17 says more than making it at 19.
+# For the WJC-20, PLAYED also moves by *_WJC_AGE's first number per year of age at
+# the tournament (Jan 1) away from WJC_AGE_CENTER: making an under-20 team at 17
+# says more than making it at 19. Points there count the same at every age (its 0).
 NHLER_INTERCEPT = -3.175910
 NHLER_COEF      =  0.115893
 NHLER_SHAPE     = 'linear'   # COEF multiplies shape(pts/84): "linear", "log" (log(1+x)) or "sqrt"

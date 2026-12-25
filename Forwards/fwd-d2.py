@@ -39,20 +39,20 @@ import sys
 # ── Model coefficients ── fit by training/fit.py, see training/REPORT.md ─────
 # log-odds = INTERCEPT + COEF * shape(pts/84), plus for each World Juniors played:
 #            PLAYED + PER_PTS84 * (that tournament's NHLe pts/84)
-# For the WJC-20, PLAYED and PER_PTS84 each also move by *_WJC_AGE per year of
-# age at the tournament (Jan 1) away from WJC_AGE_CENTER: making an under-20
-# team at 17 says more than making it at 19.
-NHLER_INTERCEPT = -2.985962
-NHLER_COEF      =  0.124768
+# For the WJC-20, PLAYED also moves by *_WJC_AGE's first number per year of age at
+# the tournament (Jan 1) away from WJC_AGE_CENTER: making an under-20 team at 17
+# says more than making it at 19. Points there count the same at every age (its 0).
+NHLER_INTERCEPT = -2.989634
+NHLER_COEF      =  0.125060
 NHLER_SHAPE     = 'linear'   # COEF multiplies shape(pts/84): "linear", "log" (log(1+x)) or "sqrt"
-NHLER_WJC       = {"wjc-20": (0.655681, 0.004454)}
-NHLER_WJC_AGE   = {"wjc-20": (-0.183355, 0.003091)}
+NHLER_WJC       = {"wjc-20": (0.651083, 0.004928)}
+NHLER_WJC_AGE   = {"wjc-20": (-0.142410, 0.000000)}
 
-STAR_INTERCEPT  = -8.171149
-STAR_COEF       =  1.169294
+STAR_INTERCEPT  = -8.224858
+STAR_COEF       =  1.184868
 STAR_SHAPE      = 'sqrt'
-STAR_WJC        = {"wjc-20": (-0.211356, 0.033602)}
-STAR_WJC_AGE    = {"wjc-20": (-0.896658, 0.036871)}
+STAR_WJC        = {"wjc-20": (-0.074789, 0.029183)}
+STAR_WJC_AGE    = {"wjc-20": (-0.185430, 0.000000)}
 
 WJC_AGE_CENTER  = 19.0
 WJC_AGE_TYPICAL = 19.7   # median age at the WJC-20 for this season, the default

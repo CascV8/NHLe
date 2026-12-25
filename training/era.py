@@ -10,6 +10,7 @@ environment, factor 1, since its numbers are still moving.
 """
 
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 import pandas as pd
@@ -23,6 +24,7 @@ def table() -> pd.DataFrame:
     return pd.read_csv(FILE).set_index("season")
 
 
+@lru_cache(maxsize=None)   # called once per player-season
 def factors(kind: str = "point") -> dict[int, float]:
     """Start year -> multiplier restating that season's points ("point") or assists ("assist") in REF's scoring.
     Seasons the table lacks, and the season under way, are 1 (the reference environment)."""

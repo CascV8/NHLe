@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NHLe Prospect Cards</title>
+<meta name="description" content="Any hockey prospect's scoring as an NHL rate, with the odds of a star, an NHLer or a bust.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Source+Sans+3:wght@400;600&display=swap">
@@ -21,29 +22,29 @@
 * { box-sizing: border-box }
 html { scrollbar-gutter: stable; }   /* a short list has no page scrollbar: keep the page from shifting */
 [hidden] { display: none !important; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 var(--body); }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 var(--body); }
 .wrap { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
 a { color: var(--accent); }
 header { margin-bottom: 16px; }
-.nav { margin: 0 0 6px; font: 600 .86rem var(--body); }
-h1 { font: 700 2.4rem/1 var(--display); text-transform: uppercase; letter-spacing: .02em; margin: 0; }
+.nav { margin: 0 0 6px; font: 600 .875rem var(--body); }
+h1 { font: 700 2.5rem/1 var(--display); text-transform: uppercase; letter-spacing: .02em; margin: 0; }
 h1 span { color: var(--accent); }
 .sub { color: var(--muted); margin: 6px 0 0; max-width: 70ch; }
-h2 { font: 600 .8rem var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+h2 { font: 600 .875rem var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
 button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-input, select { font: 600 .95rem var(--body); color: var(--ink); background: var(--surface); border: 1px solid var(--line);
+input, select { font: 600 1rem var(--body); color: var(--ink); background: var(--surface); border: 1px solid var(--line);
   border-radius: 6px; padding: 8px 10px; }
-label { display: inline-flex; gap: 6px; align-items: center; font: 600 .78rem var(--body); text-transform: uppercase;
+label { display: inline-flex; gap: 6px; align-items: center; font: 600 .875rem var(--body); text-transform: uppercase;
   letter-spacing: .03em; color: var(--muted); }
 
 .find { position: relative; max-width: 520px; margin-bottom: 18px; }
-.find input { width: 100%; font-size: 1.05rem; padding: 10px 12px; }
+.find input { width: 100%; font-size: 1rem; padding: 10px 12px; }
 .results { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none;
   background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / .12);
   max-height: 360px; overflow-y: auto; }
 .results li { padding: 7px 9px; border-radius: 5px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; }
 .results li[aria-selected="true"], .results li:hover { background: var(--track); }
-.results .meta { color: var(--muted); font-size: .84rem; white-space: nowrap; }
+.results .meta { color: var(--muted); font-size: .875rem; white-space: nowrap; }
 
 .pick { display: inline; padding: 0; border: 0; background: none; color: var(--ink); font: 600 1em var(--body);
   cursor: pointer; text-align: left; }
@@ -54,7 +55,7 @@ td .pick { display: block; max-width: 100%; overflow: hidden; text-overflow: ell
 .err { color: var(--accent); }
 
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--surface); }
-.seg button { font: 600 .82rem var(--body); letter-spacing: .03em; text-transform: uppercase; border: 0; background: none;
+.seg button { font: 600 .875rem var(--body); letter-spacing: .03em; text-transform: uppercase; border: 0; background: none;
   color: var(--muted); padding: 7px 12px; cursor: pointer; }
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
@@ -64,8 +65,8 @@ td .pick { display: block; max-width: 100%; overflow: hidden; text-overflow: ell
    same whatever its names; a value too long for its column ends in "…" with the whole of it on hover. */
 .table { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; max-height: 560px; overflow-y: auto;
   scrollbar-gutter: stable; }
-table { border-collapse: collapse; table-layout: fixed; width: 100%; font-size: .88rem; font-variant-numeric: tabular-nums; }
-th { font: 600 .74rem var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); text-align: right;
+table { border-collapse: collapse; table-layout: fixed; width: 100%; font-size: .875rem; font-variant-numeric: tabular-nums; }
+th { font: 600 .875rem var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); text-align: right;
   padding: 8px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; position: sticky; top: 0; background: var(--surface); }
 td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
 td, th { overflow: hidden; text-overflow: ellipsis; }
@@ -74,12 +75,12 @@ th.l, td.l { text-align: left; }
 tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: var(--track); }
 /* Draft class: a divider row where each round starts (pick order only). */
-tr.round td { font: 600 .74rem var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+tr.round td { font: 600 .875rem var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
   text-align: left; background: var(--track); padding: 5px 8px; position: sticky; top: var(--head-h, 32px); }
 tr.round:hover { background: none; }
 /* Star and NHLer cells: the card's yellow and green, deeper the likelier (shade set inline). */
 td.pct { font-weight: 700; min-width: 3.2em; }
-td.pct.dark { color: var(--bg); }
+td.pct { color: #fff; } td.pct.dark { color: #000; }
 .team-logo { width: 26px; height: 26px; vertical-align: middle; }
 .flag { width: 21px; height: 14px; object-fit: cover; border-radius: 2px; vertical-align: -2px;
   box-shadow: 0 0 0 1px rgb(255 255 255 / .14); }
@@ -95,27 +96,27 @@ tr.round td { z-index: 1; }
   border-bottom: 1px solid var(--line); }
 /* Photos are transparent cutouts drawn straight on the card; only the initials placeholder keeps a tile. */
 .shot { width: 72px; height: 72px; object-fit: contain; object-position: bottom; }
-.shot.none { display: grid; place-items: center; font: 700 1.6rem var(--display); color: var(--muted);
+.shot.none { display: grid; place-items: center; font: 700 1.75rem var(--display); color: var(--muted);
   background: var(--track); border-radius: 8px; }
-.pname { font: 700 2rem/1 var(--display); text-transform: uppercase; letter-spacing: .01em; margin: 0; text-wrap: balance; }
-.pline { font: 600 .95rem var(--body); color: var(--muted); margin-top: 4px; }
+.pname { font: 700 1.75rem/1 var(--display); text-transform: uppercase; letter-spacing: .01em; margin: 0; text-wrap: balance; }
+.pline { font: 600 1rem var(--body); color: var(--muted); margin-top: 4px; }
 .gen { text-align: right; }
 .card-tools { display: flex; justify-content: flex-end; margin-bottom: 6px; }
-.card-tools button { font: 600 .78rem var(--body); letter-spacing: .03em; color: var(--ink); background: var(--surface);
+.card-tools button { font: 600 .875rem var(--body); letter-spacing: .03em; color: var(--ink); background: var(--surface);
   border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
 .card-tools button:hover { background: var(--track); }
 .card-tools button:disabled { opacity: .6; cursor: progress; }
 /* While a card is drawn into a PNG: its season table at full size, no scrollbars. */
 .card.capturing .detail { display: none; }   /* the downloaded image leaves out the season table */
-.gen b { display: block; font: 700 2.3rem/1 var(--display); font-variant-numeric: tabular-nums; }
-.gen span { font: 600 .74rem var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .82rem; color: var(--muted); padding: 10px 16px 0; }
+.gen b { display: block; font: 700 2.5rem/1 var(--display); font-variant-numeric: tabular-nums; }
+.gen span { font: 600 .875rem var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .875rem; color: var(--muted); padding: 10px 16px 0; }
 .legend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 5px; }
 @media (max-width: 560px) {
   .card-head { grid-template-columns: auto 1fr; }
   .gen { grid-column: 1 / -1; text-align: left; display: flex; gap: 8px; align-items: baseline; }
-  .gen b { display: inline; font-size: 1.6rem; }
-  .pname { font-size: 1.6rem; }
+  .gen b { display: inline; font-size: 1.75rem; }
+  .pname { font-size: 1.75rem; }
   .shot { width: 56px; height: 56px; }
 }
 
@@ -125,25 +126,25 @@ tr.round td { z-index: 1; }
   background: repeating-linear-gradient(to top, transparent 0 calc(20% - 1px), var(--line) calc(20% - 1px) 20%); opacity: .7; }
 .stack { position: relative; display: flex; flex-direction: column-reverse; height: 100%; width: min(64px, 82%); margin: 0 auto;
   border-radius: 4px 4px 0 0; overflow: hidden; }
-.stack div { display: grid; place-items: center; font: 700 .86rem var(--display); font-variant-numeric: tabular-nums;
+.stack div { display: grid; place-items: center; font: 700 .875rem var(--display); font-variant-numeric: tabular-nums;
   color: #111; min-height: 0; overflow: hidden; }
 .stack .s { background: var(--star); } .stack .n { background: var(--nhler); } .stack .b { background: var(--bust); color: var(--muted); }
 .stack.future { border: 1px dashed var(--line); border-bottom: 0; }
 .stack.empty { background: repeating-linear-gradient(135deg, var(--track) 0 6px, transparent 6px 12px); }
-.known { position: absolute; top: 4px; left: 0; right: 0; text-align: center; font: 700 .7rem var(--display);
+.known { position: absolute; top: 4px; left: 0; right: 0; text-align: center; font: 700 .875rem var(--display);
   letter-spacing: .06em; text-transform: uppercase; color: #111; }
 .known.unrated { top: 40%; color: var(--muted); }
 .labels { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding-block: 6px; text-align: center; }
-.labels b { display: block; font: 700 1.05rem/1.1 var(--display); letter-spacing: .03em; }
-.labels span { font-size: .74rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-@media (max-width: 480px) { .labels span { font-size: .62rem; letter-spacing: -.02em; } }
+.labels b { display: block; font: 700 1rem/1.1 var(--display); letter-spacing: .03em; }
+.labels span { font-size: .875rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 480px) { .labels span { font-size: .875rem; letter-spacing: -.02em; } }
 .line { position: relative; height: 220px; margin: 0 12px; }
 .line svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .dot { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--nhle);
   border: 2px solid var(--surface); }
 .val { position: absolute; transform: translate(-50%, -100%); margin-top: -10px; text-align: center; white-space: nowrap;
   font: 700 1rem/1 var(--display); font-variant-numeric: tabular-nums; }
-.lg { position: absolute; bottom: 6px; transform: translateX(-50%); max-width: 13.5%; text-align: center; font: 600 .72rem/1.15 var(--display);
+.lg { position: absolute; bottom: 6px; transform: translateX(-50%); max-width: 13.5%; text-align: center; font: 600 .875rem/1.15 var(--display);
   letter-spacing: .05em; text-transform: uppercase; color: var(--muted); overflow-wrap: anywhere; }
 /* League logos are drawn transparent, straight on the card. The site is dark-only, so dark single-colour marks
    (logos.json) are always inverted to stay visible. */
@@ -152,27 +153,53 @@ tr.round td { z-index: 1; }
 .lg.logo img.inv { filter: invert(1); }
 @media (max-width: 560px) { .lg.logo { height: 28px; } .lg.logo img { height: 24px; } }
 .line .none { position: absolute; top: 45%; transform: translateX(-50%); color: var(--muted); }
-.line .ax { position: absolute; left: 0; top: 4px; font-size: .7rem; color: var(--muted); }
+.line .ax { position: absolute; left: 0; top: 4px; font-size: .875rem; color: var(--muted); }
 
 /* Under the graphic: the season table, and the comparables beside it. */
 .detail { padding: 12px 16px 14px; border-top: 1px solid var(--line); display: grid; gap: 12px;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  grid-template-columns: minmax(0, 1fr); }
 .detail .table { scrollbar-gutter: auto; }
-.comps { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; min-height: 120px; }
-.comps h3 { font: 600 .74rem var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0; }
-.comps p { margin: auto; font-weight: 600; color: var(--muted); }
 @media (max-width: 700px) { .detail { grid-template-columns: minmax(0, 1fr); } }
 .detail td.off { color: var(--muted); }
 .detail tr.sep td { border-top: 2px solid var(--line); }
+
+/* ── The same on every page: five text sizes (14, 16, 20, 28, 40 px), one control height, one nav ── */
+:root { --h: 36px; --on-light: #0b1117; }
+@media (pointer: coarse) { :root { --h: 44px; } }   /* fingers get bigger targets than a mouse */
+.nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; margin: 0 0 8px; font: 600 .875rem var(--body); }
+.nav a { display: inline-flex; align-items: center; min-height: var(--h); color: var(--muted); text-decoration: none; }
+.nav a:hover { color: var(--ink); }
+.seg button, select, input:not([type="checkbox"]), .dl, .dl-trend, .dl-card, .filters-btn { min-height: var(--h); }
+.seg button, label { text-transform: none; letter-spacing: 0; font-size: .875rem; }
+input, select { font-size: 1rem; }   /* under 16 px an iPhone zooms in on focus */
+.t-elite, .t-weak { color: var(--on-light); }   /* white fails contrast on the light blue and the orange */
+.note { border: 0; padding: 0; background: none; color: var(--muted); max-width: 75ch; font-size: .875rem; }
+.note b { color: var(--ink); font-weight: 600; }
+:is(a, button, input, select, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+summary { min-height: var(--h); display: flex; align-items: center; }
+h1 { text-wrap: balance; }
+
+.lc { text-transform: none; font-style: normal; }
+th button { all: unset; box-sizing: border-box; display: block; width: 100%; min-height: calc(var(--h) - 4px); cursor: pointer; font: inherit; letter-spacing: inherit; text-align: inherit; }
+th button:hover { color: var(--ink); } th button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#browse-head th { padding-block: 0; letter-spacing: .04em; } h2 { letter-spacing: .04em; font-size: 1rem; color: var(--ink); }
+.pick { min-height: 26px; } @media (pointer: coarse) { .pick { min-height: 44px; } .browse td { padding-block: 0; } .results li { min-height: 44px; align-items: center; } }
+.gen span { text-transform: none; letter-spacing: 0; font-family: var(--body); }
+@media (max-width: 480px) { .labels span { letter-spacing: 0; } .cols { gap: 0 2px; } }
+th, th button { text-transform: none; letter-spacing: 0; white-space: nowrap; }   /* GSAx, NHLer and TOI/GP keep their own capitals */
+h1 span { white-space: nowrap; }
+.pline.facts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; } .pline.facts > span { display: inline-flex; align-items: center; gap: 6px; }
+.stack { justify-self: center; } .card.capturing #ms-link { display: none; }
+@media (max-width: 560px) { .detail { padding-inline: 8px; } .detail td, .detail th { padding-inline: 5px; } .detail td { white-space: normal; overflow-wrap: anywhere; vertical-align: top; } }
+.detail td .dim { white-space: nowrap; } .stack .b { color: var(--ink); }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <p class="nav"><a href="./" class="back-link" onclick="if (document.referrer &amp;&amp; history.length &gt; 1) { history.back(); return false; }">← Back</a> · <a href="./">Home</a></p>
-    <h1>NHLe <span>Prospect Cards</span></h1>
-    <p class="sub">Look up any prospect to see their scoring translated to an NHL rate each season, from the year before their draft
-      to five years after it, and the chances that rate has historically meant: a star, an NHLer (200+ games) or a bust.</p>
+    <p class="nav"><a href="./" class="back-link" onclick="if (document.referrer &amp;&amp; history.length &gt; 1) { history.back(); return false; }">← Back</a><a href="./">Home</a></p>
+    <h1>NHL<i class="lc">e</i> <span>Prospect Cards</span></h1>
+    <p class="sub">Any prospect's scoring as an NHL rate, from the year before the draft to five years after, with the odds of a star, an NHLer (200+ games) or a bust.</p>
   </header>
 
   <div class="find" role="combobox" aria-haspopup="listbox" aria-owns="results" aria-expanded="false" id="find">
@@ -257,7 +284,7 @@ function showResults(list) {
   found = list; sel = list.length ? 0 : -1;
   $("results").innerHTML = list.length ? list.map((p, i) => `<li role="option" id="opt-${i}" data-i="${i}" aria-selected="${i === sel}">
       <span>${esc(p.name)} <span class="dim">${esc(p.pos)}</span></span>
-      <span class="meta">${esc([p.team, p.league, p.born && `b. ${p.born}`, p.nation].filter(Boolean).join(" · "))}</span></li>`).join("")
+      <span class="meta">${esc([p.team, p.league, p.born && `b. ${p.born}`, p.nation].filter(Boolean).join(", "))}</span></li>`).join("")
     : `<li class="dim" aria-disabled="true">No players found</li>`;
   $("results").hidden = false; $("find").setAttribute("aria-expanded", "true");
 }
@@ -327,9 +354,9 @@ function leagueTag(s, x) {
 function renderCard(p, c) {
   if (!c.group) return `<p class="msg">${esc(p.name)} is a goalie; the NHLe model is for skaters.</p>`;
   const d = p.draft;
-  const draftLine = d ? `#${d.overall} overall · ${d.year} · ${teamLogo(d.team)}`
+  const draftLine = d ? `#${d.overall} overall, ${d.year} ${teamLogo(d.team)}`
     : c.draftYear > CURRENT ? `Draft eligible ${c.draftYear}` : `Undrafted (first eligible ${c.draftYear})`;
-  const pos = c.group === "D" ? "Defense" : "Forward";
+  const pos = c.group === "D" ? "Defence" : "Forward";
   const initials = p.name.split(/\s+/).map(w => w[0]).join("").slice(0, 2);
   const L = c.latest;
 
@@ -340,7 +367,7 @@ function renderCard(p, c) {
     const seg = (cls, v, lab) => `<div class="${cls}" style="height:${(v * 100).toFixed(2)}%" title="${lab}: ${pct(v)}">${v >= .06 ? pct(v) : ""}</div>`;
     return `<div class="stack${s.inProgress ? " live" : ""}"${s.partial ? ` title="${esc(s.partial[0].toUpperCase() + s.partial.slice(1))}"` : ""}>${seg("s", star, "Star")}${seg("n", nh, "NHLer, not a star")}${seg("b", bust, "Bust")}</div>`;
   }).join("");
-  const labels = c.seasons.map(s => `<div><b>${s.label}</b><span>${seasonName(s.year)}${s.inProgress ? "*" : ""}</span></div>`).join("");
+  const labels = c.seasons.map(s => `<div><b>${s.label}</b><span>${seasonName(s.year).slice(2)}${s.inProgress ? "*" : ""}</span></div>`).join("");
 
   // NHLe line: columns centred at (i + .5) / 7; the top of the scale leaves room for the value labels.
   const played = c.seasons.filter(s => s.played);
@@ -373,9 +400,9 @@ function renderCard(p, c) {
     <div class="card-head">
       <div class="shot none" id="shot">${esc(initials)}</div>
       <div><h2 class="pname">${esc(p.name)}</h2>
-        <div class="pline">${draftLine} · ${pos}${p.nation ? ` · ${flag(p.nation)}` : ""}${p.birthDate ? ` · born ${esc(p.birthDate)}` : ""}</div>
+        <div class="pline facts"><span>${draftLine}</span><span>${pos}</span>${p.nation ? `<span>${flag(p.nation)}</span>` : ""}${p.birthDate ? `<span>Born ${esc(p.birthDate)}</span>` : ""}</div>
         <div class="pline" id="ms-link"></div></div>
-      <div class="gen">${L ? `<b>${seasonName(L.year)}</b><span>${L.label} · ${pct(L.star)} star · ${pct(L.nhler)} NHLer</span>`
+      <div class="gen">${L ? `<b>${seasonName(L.year)}</b><span>${L.label}: ${pct(L.star)} star, ${pct(L.nhler)} NHLer</span>`
         : `<span>No seasons in a league with an NHLe factor yet</span>`}</div>
     </div>
     <div class="legend"><span><i style="background:var(--star)"></i>Star</span>
@@ -384,13 +411,12 @@ function renderCard(p, c) {
     <div class="cols labels">${labels}</div>
     <div class="line">${line}</div>
     <div class="detail"><div class="table" style="max-height:none"><table>
-      ${colgroup([25, 25, 28, 11, 11])}
+      ${colgroup([22, 27, 27, 11, 13])}
       <thead><tr><th class="l">Season</th><th class="l">League</th><th class="l">Team</th><th>GP</th><th>PTS</th></tr></thead>
       <tbody>${detail || `<tr><td class="l msg" colspan="5">No seasons between ${seasonName(c.draftYear - 2)} and ${seasonName(c.draftYear + 4)}.</td></tr>`}</tbody>
-    </table></div>
-      <section class="comps"><h3>Comparables</h3><p>Coming soon</p></section></div>
+    </table></div></div>
   </article>
-  <p class="dim" style="font-size:.84rem;margin:0">${played.some(s => s.inProgress) ? "* Season in progress: a few games swing the odds a lot. " : ""}Source: ${p.src === "ep" ? "Elite Prospects" : "NHL"}.</p>`;
+  <p class="dim" style="font-size:.875rem;margin:0">${played.some(s => s.inProgress) ? "* Season in progress: a few games swing the odds a lot. " : ""}Source: ${p.src === "ep" ? "Elite Prospects" : "NHL"}.</p>`;
 }
 
 // The page's Google web fonts as inline CSS for html-to-image, which can't read the cross-origin stylesheet
@@ -536,7 +562,7 @@ async function linkMicrostats(p) {
   if (p.src !== "nhl") return;
   try {
     const seasons = (await (await fetch("data/player_seasons.json")).json())[p.id];
-    if (seasons?.length && $("ms-link")) $("ms-link").innerHTML = `<a href="player.html?season=${seasons[0]}&id=${p.id}">Microstat card →</a>`;
+    if (seasons?.length && $("ms-link")) $("ms-link").innerHTML = `<a href="player.html?season=${seasons[0]}&id=${p.id}">Microstat card</a>`;
   } catch (e) {}
 }
 
@@ -605,7 +631,10 @@ async function loadOutcomes(list, token) {
 function pctCell(p, color) {
   if (p == null) return '<td class="pct">–</td>';
   const strength = Math.round(12 + 88 * p);
-  return `<td class="pct${p >= 0.55 ? " dark" : ""}" style="background:color-mix(in srgb, var(${color}) ${strength}%, transparent)">${pct(p)}</td>`;
+  // black or white, whichever reads better on this shade: one of the two always passes 4.5 to 1
+  const over = [19, 28, 36], full = color === "--star" ? [242, 187, 24] : [31, 184, 58];
+  const lum = full.map((c, i) => ((c * strength + over[i] * (100 - strength)) / 25500) ** 2.2).reduce((t, c, i) => t + c * [.2126, .7152, .0722][i], 0);
+  return `<td class="pct${lum > 0.179 ? " dark" : ""}" style="background:color-mix(in srgb, var(${color}) ${strength}%, transparent)">${pct(p)}</td>`;
 }
 
 // Sorting, like a spreadsheet: click a column header to sort by it, click again to reverse.
@@ -649,9 +678,11 @@ function renderDraft() {
     return (a.overall ?? Infinity) - (b.overall ?? Infinity);
   });
   setCols(DRAFT_WIDTHS);
+  const focused = document.activeElement.closest?.("#browse-head th")?.dataset.sort;   // redrawn below: keep the keyboard's place
   const arrow = k => k === key ? ` <span class="arrow">${dir === 1 ? "▲" : "▼"}</span>` : "";
   $("browse-head").innerHTML = "<tr>" + DRAFT_COLS.map(([k, name, cls]) =>
-    `<th${cls ? ` class="${cls}"` : ""} data-sort="${k}" title="Sort by ${name}" aria-sort="${k === key ? (dir === 1 ? "ascending" : "descending") : "none"}">${name}${arrow(k)}</th>`).join("") + "</tr>";
+    `<th${cls ? ` class="${cls}"` : ""} data-sort="${k}" aria-sort="${k === key ? (dir === 1 ? "ascending" : "descending") : "none"}"><button type="button">${name}${arrow(k)}</button></th>`).join("") + "</tr>";
+  if (focused) document.querySelector(`#browse-head th[data-sort="${focused}"] button`)?.focus({ preventScroll: true });
   // Round dividers stick just under the header: at its measured height (less a pixel of overlap,
   // so no sub-pixel gap shows rows scrolling between them).
   const head = $("browse-head").getBoundingClientRect().height;

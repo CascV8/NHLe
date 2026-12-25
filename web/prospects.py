@@ -22,6 +22,7 @@ import datetime as dt
 import io
 import json
 import logging
+import os
 import re
 import unicodedata
 from pathlib import Path
@@ -60,9 +61,11 @@ KEPT = WEB / "prospect_kept_seasons.json"   # "<code>:<year>:<phase>" -> that fi
 # federation closed its API (December 2026). The last rows read are kept, the season under way included, and used
 # whenever the site refuses, so a refusal can't empty the players' cards.
 REFUSED = WEB / "prospect_refused_leagues.json"   # "<code>:<year>:<phase>" -> {"read": date, "rows": [...]}
-FLAKY = {"mestis", "suomi-sarja", "u20-sm-sarja", "u18-sm-sarja", "nl", "sl", "u21-elit"}
-# ...and the Swiss leagues are read from Elite Prospects instead, when it answers (from a home connection).
-EP_TABLES = {"nl": "nl", "sl": "sl", "u21-elit": "u21-elit"}
+FLAKY = {"mestis", "suomi-sarja", "u20-sm-sarja", "u18-sm-sarja", "nl", "sl", "u21-elit", "iihf-wm20", "iihf-wm18"}
+# ...and the Swiss leagues and the World Juniors (the IIHF's stats site refuses scripts) are read from Elite
+# Prospects instead, when it answers. It challenges GitHub's runners, so the tournaments are only read from a home
+# connection (run this file there during one) and GitHub uses the rows kept from that.
+EP_TABLES = {"nl": "nl", "sl": "sl", "u21-elit": "u21-elit", "iihf-wm20": "wjc-20", "iihf-wm18": "wjc-18"}
 # Elite Prospects fills in what the league sites leave out. Its Draft Center pool (the upcoming draft's prospects,
 # with birth dates) gives a draft-year player's country and current team; for everyone else still without a
 # country, EP's league table for his league this season does (matched by name and team).
@@ -80,7 +83,12 @@ NICKNAMES = {frozenset(p) for p in [
     ("misha", "mikhail"), ("dima", "dmitri"), ("dima", "dmitry"), ("vova", "vladimir"), ("kolya", "nikolai"),
     ("johnny", "jonathan"), ("jon", "jonathan"), ("nick", "nicholas"), ("nicky", "nicholas"), ("chris", "christopher"),
     ("matty", "matthew"), ("mitch", "mitchell"), ("ollie", "oliver"), ("bo", "beau")]}
-TOURNAMENTS = {"iihf-wm20", "iihf-wm18"}   # the only national-team events kept (the models use them)
+TOURNAMENTS = {"iihf-wm20": 20, "iihf-wm18": 18}   # the only national-team events kept (the models use them): age limit
+# Countries as the tables write them -> one spelling, for matching a tournament's players
+COUNTRIES = {"swe": "sweden", "se": "sweden", "fin": "finland", "united states": "usa", "can": "canada", "cze": "czechia",
+             "czech republic": "czechia", "svk": "slovakia", "sui": "switzerland", "ger": "germany", "lat": "latvia",
+             "nor": "norway", "den": "denmark", "aut": "austria", "hun": "hungary", "fra": "france", "slo": "slovenia",
+             "kaz": "kazakhstan", "blr": "belarus", "rus": "russia"}
 FINNISH_JUNIOR = {"u18-sm-sarja", "u20-sm-sarja"}
 SWEDISH = {"shl", "hockeyallsvenskan", "hockeyettan", "u20-nationell", "u18-nationell"}   # SHL tables give "N/A"
 # Russia's leagues block scripts on their own sites; HockeyDB has their rosters (a season once it's well under way).
@@ -93,7 +101,7 @@ HOCKEYDB_BIRTHS = WEB / "prospect_hockeydb_births.json"   # HockeyDB player id -
 HOCKEYDB_SEASONS = WEB / "prospect_hockeydb_seasons.json"   # "<league id>:<year>" -> a complete season's rows (kept:
                                                             # it won't change, so it's read from HockeyDB once)
 MONTHS = {m: i for i, m in enumerate(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], 1)}
-BLANK = {"", "n/a", "na", "-", "--", "none", "unknown"}
+BLANK = {"", "n/a", "na", "nan", "-", "--", "none", "unknown"}
 # A HockeyTech profile with no country often has its province or state (homeprov): AB, ON, Alaska...
 PROVINCES = {"AB", "BC", "MB", "NB", "NL", "NS", "NT", "NU", "ON", "PE", "QC", "SK", "YT", "PEI", "PQ", "NF", "ALBERTA",
              "BRITISH COLUMBIA", "MANITOBA", "NEW BRUNSWICK", "NEWFOUNDLAND", "NEWFOUNDLAND AND LABRADOR", "NOVA SCOTIA",
@@ -162,7 +170,7 @@ def window(draft_year):
 def ep_table(code, y, phase):
     """A league's skaters from Elite Prospects, as the league site would give them; None if EP won't answer."""
     global EP_BLOCKED
-    if EP_BLOCKED or code not in EP_TABLES:
+    if EP_BLOCKED or code not in EP_TABLES or (code in TOURNAMENTS and os.environ.get("GITHUB_ACTIONS")):
         return None
     try:
         df = ps.eliteprospects.skaters(EP_TABLES[code], y, stats="regular" if phase == "regular" else "postseason")
@@ -186,7 +194,7 @@ def tables(seasons, current=None):
         if code in SKIP or "women" in str(level) or ("national" in str(level) and code not in TOURNAMENTS):
             continue
         for y in seasons:
-            for phase in ("regular", "playoffs"):
+            for phase in ("regular",) if code in TOURNAMENTS else ("regular", "playoffs"):   # tournaments: totals only
                 slot = f"{code}:{y}:{phase}"
                 if code in SLOW and y != current and slot in kept:
                     rows += kept[slot]
@@ -403,6 +411,33 @@ def seed_births(t, pool, season):
     return t.assign(born=born)
 
 
+def seed_tournaments(t):
+    """Birth dates for tournament rows (EP's tables have none): the one player our league tables have with that name
+    (or a spelling of it), young enough to play there, and not of another country. Two such players: neither."""
+    country = lambda v: COUNTRIES.get(nation_of(v).lower(), nation_of(v).lower())
+    has = t.born.map(lambda b: isinstance(b, str))
+    people, nations = {}, {}
+    for r in t[has & ~t.code.isin(TOURNAMENTS)].drop_duplicates(["name", "born", "nation"]).itertuples():
+        if name_tokens(r.name):
+            people.setdefault(fold(name_tokens(r.name)[-1]), set()).add((r.name, r.born))
+            nations.setdefault((r.name, r.born), set()).add(country(r.nation))
+    born = list(t.born)
+    for i, (code, name, nation, season, ok) in enumerate(zip(t.code, t.name, t.nation, t.season, has)):
+        if ok or code not in TOURNAMENTS or not name_tokens(name):
+            continue
+        oldest = f"{season + 1 - TOURNAMENTS[code]}-01-01"
+        hits = set()
+        for who in people.get(fold(name_tokens(name)[-1]), ()):
+            theirs = nations[who] - {""}
+            if who[1] >= oldest and same_person(name, who[0]) and (not theirs or country(nation) in theirs):
+                hits.add(who[1])
+        if len(hits) == 1:
+            born[i] = hits.pop()
+    log.info("Birth dates for tournament rows: %d of %d", sum(isinstance(b, str) for b, c in zip(born, t.code) if c in TOURNAMENTS),
+             t.code.isin(TOURNAMENTS).sum())
+    return t.assign(born=born)
+
+
 def ep_league_nations(players, season, cache):
     """Countries for players still without one, from EP's league table for the league they play in this season
     (matched by name and team). Found countries are kept in ``cache`` ("ep:<player id>"), so a player is
@@ -460,7 +495,7 @@ def apply_ep_pool(players, ids, pool, draft_year, season, spellings=None):
             p["ep"] = (int(r.player_id) if pd.notna(r.player_id) else None)
             if not p["nation"] and isinstance(r.nation, str):
                 p["nation"] = r.nation
-            stale = not any(s["season"] == season and s["type"] == "reg" for s in p["stats"])
+            stale = not any(s["season"] == season and s["type"] == "reg" and not s["league"].startswith("wjc") for s in p["stats"])
             if (stale or not p["team"]) and isinstance(r.team, str) and r.team:
                 p["team"], p["league"] = r.team, KEYS.get(ep_league(r.league), ep_league(r.league))
                 updated += 1
@@ -599,11 +634,12 @@ def build(today=None):
     # Birth dates for players listed without one: the unique same-name player with one in the same country
     known = t.dropna(subset=["born"]).groupby(["country", "key"]).born.agg(lambda b: b.iloc[0] if b.nunique() == 1 else None)
     t["born"] = [b if isinstance(b, str) else known.get((c, k)) for b, c, k in zip(t.born, t.country, t.key)]   # NaN is truthy
+    t = seed_tournaments(t)
     t = t.dropna(subset=["born"])
     # An NCAA line in a season the same name also played junior is two people (an older college player who
     # shares a prospect's name): a teenager doesn't play both in one season, so the NCAA line goes.
-    junior = set(zip(t[(t.code != "ncaa") & (t.type == "reg")].key, t[(t.code != "ncaa") & (t.type == "reg")].born,
-                     t[(t.code != "ncaa") & (t.type == "reg")].season))
+    club = t[(t.code != "ncaa") & (t.type == "reg") & ~t.code.isin(TOURNAMENTS)]   # college players do play the World Juniors
+    junior = set(zip(club.key, club.born, club.season))
     namesake = pd.Series([(k, b, y) in junior for k, b, y in zip(t.key, t.born, t.season)], index=t.index)
     # Nor is anyone in college before 17 (on October 1 of the season): a younger "match" is a namesake too
     too_young = pd.Series([b > f"{y - 17}-10-01" for b, y in zip(t.born, t.season)], index=t.index)
@@ -621,7 +657,9 @@ def build(today=None):
         ids = []
         for (key, born), g in c.groupby(["key", "born"]):
             pid = f"{key.replace(' ', '-')}-{born}"
-            reg = g[(g.type == "reg") & (g.season == y)]
+            club = g[~g.code.isin(TOURNAMENTS)]   # a national team isn't his team
+            club = club if len(club) else g
+            reg = club[(club.type == "reg") & (club.season == y)]
             # this season's teams: the one where his games went up most recently, else the one with the most games
             seen = {}
             for r in reg.itertuples():
@@ -630,7 +668,7 @@ def build(today=None):
                 seen[r.Index] = went_up
                 new_games.setdefault(pid, {})[k] = [int(r.gp), went_up]
             main = (reg.assign(_seen=reg.index.map(seen)).sort_values(["_seen", "gp"], ascending=False).iloc[0]
-                    if len(reg) else g.sort_values("gp", ascending=False).iloc[0])
+                    if len(reg) else club.sort_values("gp", ascending=False).iloc[0])
             nation = next((n for n in g.nation if n), "")
             for r in g.itertuples():           # still blank: a HockeyTech profile has it
                 if nation:

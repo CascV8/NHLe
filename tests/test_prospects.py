@@ -93,6 +93,28 @@ class TestSamePerson(unittest.TestCase):
         self.assertEqual([b if isinstance(b, str) else None for b in prospects.seed_births(t, pool.iloc[:1], 2030).born],
                          ["2009-03-10", "2009-03-10", None])
 
+    def test_tournament_rows_find_the_right_player(self):
+        def row(name, code, nation="", born=None, season=2025):
+            return {"name": name, "code": code, "nation": nation, "born": born, "season": season}
+        t = pd.DataFrame([
+            row("Timo Kazda", "ushl", "Slovakia", "2008-10-04"), row("Timothy Kazda", "iihf-wm18", "Slovakia"),
+            row("Erik Berg", "u20-nationell", "SWE", "2008-02-01"), row("Erik Berg", "iihf-wm18", "Sweden"),
+            row("Adam Novak", "ohl", "Canada", "2008-03-01"), row("Adam Novak", "iihf-wm18", "Czechia"),         # another country
+            row("Jack Smith", "ohl", "Canada", "2009-01-01"), row("Jack Smith", "whl", "Canada", "2008-05-05"),
+            row("Jack Smith", "iihf-wm18", "Canada"),                                                            # two of them
+            row("Ben Old", "ohl", "Canada", "2006-01-01"), row("Ben Old", "iihf-wm18", "Canada"),                # too old for it
+            row("Ben Old", "iihf-wm20", "Canada")])
+        got = prospects.seed_tournaments(t)
+        got = [b if isinstance(b, str) else None for b, c in zip(got.born, got.code) if c in prospects.TOURNAMENTS]
+        self.assertEqual(got, ["2008-10-04", "2008-02-01", None, None, None, "2006-01-01"])
+
+    def test_tournaments_are_not_asked_of_ep_on_github(self):
+        from unittest import mock
+        with mock.patch.dict("os.environ", {"GITHUB_ACTIONS": "true"}), \
+                mock.patch.object(prospects.ps.eliteprospects, "skaters") as ep:
+            self.assertIsNone(prospects.ep_table("iihf-wm20", 2025, "regular"))
+            ep.assert_not_called()
+
     def test_same_team(self):
         self.assertTrue(prospects.same_team("HC Kometa Brno U20", "HC KOMETA BRNO"))
         self.assertTrue(prospects.same_team("CSKA Moskva", "CSKA"))

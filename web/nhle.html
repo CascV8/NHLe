@@ -209,7 +209,7 @@ tr.round td { z-index: 1; }
 </div>
 
 <script type="module">
-import { buildCard, label, leagueKey, SEASONS } from "./nhle.js";
+import { buildCard, countryCode, label, leagueKey, SEASONS } from "./nhle.js";
 
 // Coefficients, league factors and season rules, written from the NHLe repo by web/build.py.
 const SPEC = await (await fetch("nhle-model.json")).json();
@@ -549,26 +549,14 @@ const setCols = widths => { $("browse-cols").outerHTML = colgroup(widths).replac
 const row = cells => `<tr>${cells.map(([v, l]) => `<td class="${l ? "l" : ""}">${v}</td>`).join("")}</tr>`;
 const pickBtn = p => `<button type="button" class="pick" data-src="${p.src}" data-id="${esc(p.id)}" title="${esc(p.name)}">${esc(p.name)}</button>`;
 
-// Flags for the NHL's 3-letter country codes (flagcdn.com, by 2-letter code). Unknown codes stay as text.
-const ISO2 = {
-  CAN: "ca", USA: "us", SWE: "se", RUS: "ru", FIN: "fi", CZE: "cz", SVK: "sk", DEU: "de", CHE: "ch", BLR: "by",
-  LVA: "lv", DNK: "dk", NOR: "no", AUT: "at", GBR: "gb", SVN: "si", KAZ: "kz", FRA: "fr", CHN: "cn", ITA: "it",
-  UKR: "ua", BEL: "be", AUS: "au", JPN: "jp", EST: "ee", NGA: "ng", LTU: "lt", NLD: "nl", THA: "th", JAM: "jm",
-  UZB: "uz", POL: "pl", ZAF: "za", HRV: "hr", HUN: "hu", MDA: "md", KOR: "kr", BRA: "br", MEX: "mx", ISR: "il",
-  ROU: "ro", SRB: "rs", BGR: "bg", GRC: "gr", IRL: "ie", ESP: "es", PRT: "pt", ISL: "is", NZL: "nz", ARG: "ar",
-  TWN: "tw", HKG: "hk", GEO: "ge", ARM: "am", TUR: "tr", KGZ: "kg", MNG: "mn", PHL: "ph", IND: "in", CZS: "cz",
-};
 // NHL team logos (the NHL's own, dark-background versions), by tri-code; unknown codes stay as text.
 const teamLogo = code => /^[A-Z]{3}$/.test(code || "")
   ? `<img class="team-logo" src="https://assets.nhle.com/logos/nhl/svg/${code}_dark.svg" alt="${esc(code)}" title="${esc(code)}" loading="lazy">`
   : esc(code ?? "");
-const COUNTRY_NAMES = { CANADA: "ca", "UNITED STATES": "us", "U.S.A.": "us", SWEDEN: "se", FINLAND: "fi", RUSSIA: "ru",
-  CZECHIA: "cz", "CZECH REPUBLIC": "cz", SLOVAKIA: "sk", SWITZERLAND: "ch", GERMANY: "de", LATVIA: "lv", DENMARK: "dk",
-  NORWAY: "no", AUSTRIA: "at", BELARUS: "by", UKRAINE: "ua", FRANCE: "fr", "GREAT BRITAIN": "gb", KAZAKHSTAN: "kz", SLOVENIA: "si" };
-const flag = code => {
-  if (!code || /^n\/?a$/i.test(String(code).trim())) return "";
-  const iso = ISO2[String(code || "").toUpperCase()] ?? COUNTRY_NAMES[String(code || "").toUpperCase()];
-  return iso ? `<img class="flag" src="https://flagcdn.com/${iso}.svg" alt="${esc(code)}" title="${esc(code)}" loading="lazy">` : esc(code ?? "");
+// A country's flag (flagcdn.com), however the source writes the country; anything that isn't one stays as text.
+const flag = country => {
+  const iso = countryCode(country), name = esc(country ?? "");
+  return iso ? `<img class="flag" src="https://flagcdn.com/${iso}.svg" alt="${name}" title="${name}" loading="lazy">` : iso === "" ? "" : name;
 };
 
 // Draft-class outcomes: each pick's card, built the same way as the one you open. Kept per player:

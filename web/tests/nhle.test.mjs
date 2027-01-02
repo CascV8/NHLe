@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
-import { buildCard, classAge, firstEligibleDraft, leagueKey, positionGroup, probabilities } from "../nhle.js";
+import { buildCard, classAge, countryCode, firstEligibleDraft, leagueKey, positionGroup, probabilities } from "../nhle.js";
 import { epPlayer, hockeytechSeason, nameKey, nhlPlayer, onRequestGet, startYear, untilNextMonth } from "../functions/api/[[path]].js";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -211,4 +211,14 @@ test("the era table restates old seasons in 2025-26 scoring and leaves the refer
   assert.equal(SPEC.era["2025"], 1);
   assert.ok(SPEC.era["2011"] > 1.10 && SPEC.era["2011"] < 1.20);   // 2011-12 scored about 13% less than 2025-26
   assert.ok(SPEC.era["2021"] < 1.0);                                // 2021-22 scored a little more
+});
+
+test("a country gets its flag however a league site writes it", () => {
+  for (const se of ["SE", "SWE", "Sweden", "sweden"]) assert.equal(countryCode(se), "se");
+  const want = { SUI: "ch", CHE: "ch", GER: "de", DEN: "dk", LAT: "lv", SLO: "si", "South Korea": "kr", "Cayman Islands": "ky",
+    "Czech Republic": "cz", "United States": "us", Scotland: "gb-sct", nan: "", "N/A": "", "": "" };
+  for (const [name, code] of Object.entries(want)) assert.equal(countryCode(name), code, name);
+  assert.equal(countryCode("XX"), null);
+  const prospects = JSON.parse(readFileSync(new URL("../prospects.json", import.meta.url), "utf-8")).players;
+  assert.deepEqual([...new Set(Object.values(prospects).map(p => p.nation))].filter(n => countryCode(n) === null), []);
 });

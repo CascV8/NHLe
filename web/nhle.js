@@ -148,3 +148,39 @@ export function buildCard(spec, player, current) {
   const latest = [...seasons].reverse().find(s => s.nhler != null);
   return { group, draftYear, drafted: !!player.draft?.year, seasons, latest };
 }
+
+// ── Countries ──────────────────────────────────────────────────────────────────────────────────
+
+// Three-letter codes -> flag code: ISO's (the NHL's) and the IIHF's own where they differ (SUI, GER, LAT...).
+const COUNTRY3 = {
+  CAN: "ca", USA: "us", SWE: "se", RUS: "ru", FIN: "fi", CZE: "cz", CZS: "cz", SVK: "sk", DEU: "de", GER: "de", CHE: "ch", SUI: "ch",
+  BLR: "by", LVA: "lv", LAT: "lv", DNK: "dk", DEN: "dk", NOR: "no", AUT: "at", GBR: "gb", SVN: "si", SLO: "si", KAZ: "kz", FRA: "fr",
+  CHN: "cn", ITA: "it", UKR: "ua", BEL: "be", AUS: "au", JPN: "jp", EST: "ee", NGA: "ng", LTU: "lt", NLD: "nl", NED: "nl", THA: "th",
+  JAM: "jm", UZB: "uz", POL: "pl", ZAF: "za", RSA: "za", HRV: "hr", CRO: "hr", HUN: "hu", MDA: "md", KOR: "kr", BRA: "br", MEX: "mx",
+  ISR: "il", ROU: "ro", SRB: "rs", BGR: "bg", BUL: "bg", GRC: "gr", GRE: "gr", IRL: "ie", ESP: "es", PRT: "pt", POR: "pt", ISL: "is",
+  NZL: "nz", ARG: "ar", TWN: "tw", TPE: "tw", HKG: "hk", GEO: "ge", ARM: "am", TUR: "tr", KGZ: "kg", MNG: "mn", MGL: "mn", PHL: "ph",
+  PHI: "ph", IND: "in", LUX: "lu", CYM: "ky", CAY: "ky", LBN: "lb", LIB: "lb", EGY: "eg", ARE: "ae", UAE: "ae", BIH: "ba", AZE: "az",
+};
+// Names that aren't the English ones Intl gives
+const COUNTRY_NAMES = { "czech republic": "cz", "u.s.a.": "us", "great britain": "gb", england: "gb-eng", scotland: "gb-sct",
+  wales: "gb-wls", "northern ireland": "gb-nir", "korea": "kr", "turkey": "tr", "hong kong": "hk", "bosnia and herzegovina": "ba" };
+let isoNames = null;
+
+/** The 2-letter flag code of a country written as a 2- or 3-letter code or an English name; "" when there's none
+ *  ("N/A", "nan"), null when it isn't a country we know. */
+export function countryCode(country) {
+  const s = String(country ?? "").trim(), low = s.toLowerCase();
+  if (!s || /^(n\/?a|nan|none|null|unknown|-+)$/.test(low)) return "";
+  if (!isoNames) {
+    isoNames = {};
+    const names = new Intl.DisplayNames(["en"], { type: "region", fallback: "none" }), az = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+    const old = new Set(["AN", "BU", "CS", "DD", "FX", "NT", "SU", "TP", "YD", "YU", "ZR", "UK", "EU", "EZ", "UN", "XA", "XB", "ZZ", "QO"]);
+    for (const a of az) for (const b of az) {
+      const name = old.has(a + b) ? null : names.of(a + b);
+      if (name) isoNames[name.toLowerCase()] = (a + b).toLowerCase();
+    }
+  }
+  if (low === "uk") return "gb";
+  if (low.length === 2) return Object.values(isoNames).includes(low) ? low : null;
+  return COUNTRY3[s.toUpperCase()] ?? COUNTRY_NAMES[low] ?? isoNames[low] ?? null;
+}

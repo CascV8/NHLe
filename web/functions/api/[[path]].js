@@ -135,7 +135,7 @@ const LEAGUESTAT_PHOTO = /^https:\/\/assets\.leaguestat\.com\/[a-z]{2,10}\/\d{2,
 const LIIGA_PHOTO = /^https:\/\/liiga-backend-prod\.s3\.eu-north-1\.amazonaws\.com\/\d{4}\/[\w%.:-]{1,120}\/\d{1,12}\.png$/;
 // The card's other images: NHL team logos and country flags (relayed for the downloadable PNG too)
 const NHL_LOGO = /^https:\/\/assets\.nhle\.com\/logos\/nhl\/svg\/[A-Z]{3}_(dark|light)\.svg$/;
-const FLAG = /^https:\/\/flagcdn\.com\/[a-z]{2}\.svg$/;
+const FLAG = /^https:\/\/flagcdn\.com\/[a-z]{2}(-[a-z]{3})?\.svg$/;
 
 const routes = {
   sources: async (_, env) => ({ ep: !!env.EP_API_KEY }),

@@ -373,7 +373,7 @@ function renderCard(p, c) {
     <div class="card-head">
       <div class="shot none" id="shot">${esc(initials)}</div>
       <div><h2 class="pname">${esc(p.name)}</h2>
-        <div class="pline">${draftLine} · ${pos}${p.nation ? ` · ${flag(p.nation)}` : ""}${p.birthDate ? ` · born ${esc(p.birthDate)}` : ""}</div>
+        <div class="pline">${draftLine} · ${pos}${p.nation ? ` · ${flag(p.nation)}` : ""}${p.birthDate ? ` · born ${esc(p.birthDate)}` : ""}${p.height ? ` · ${feet(p.height)}` : ""}</div>
         <div class="pline" id="ms-link"></div></div>
       <div class="gen">${L ? `<b>${seasonName(L.year)}</b><span>${L.label} · ${pct(L.star)} star · ${pct(L.nhler)} NHLer</span>`
         : `<span>No seasons in a league with an NHLe factor yet</span>`}</div>
@@ -553,6 +553,8 @@ const pickBtn = p => `<button type="button" class="pick" data-src="${p.src}" dat
 const teamLogo = code => /^[A-Z]{3}$/.test(code || "")
   ? `<img class="team-logo" src="https://assets.nhle.com/logos/nhl/svg/${code}_dark.svg" alt="${esc(code)}" title="${esc(code)}" loading="lazy">`
   : esc(code ?? "");
+/** Inches as feet and inches: 6'1". */
+const feet = inches => `${Math.floor(Math.round(inches) / 12)}&#39;${Math.round(inches) % 12}&quot;`;
 // A country's flag (flagcdn.com), however the source writes the country; anything that isn't one stays as text.
 const flag = country => {
   const iso = countryCode(country), name = esc(country ?? "");

@@ -83,6 +83,8 @@ def model_spec():
             "wjc_age": {"nhler": m["nhler"].get("wjc_age", {}), "star": m["star"].get("wjc_age", {})},
             # Birthday: per year older than the middle of the draft class (0 for defensemen)
             "class_age": {"nhler": m["nhler"].get("class_age", 0.0), "star": m["star"].get("class_age", 0.0)},
+            # Height: per inch from the position's average, up to height_max either way (0 for stars)
+            "height": {"nhler": m["nhler"].get("height", 0.0), "star": m["star"].get("height", 0.0)},
             "wjc_age_typical": m.get("wjc_age_median"),
             "tournaments": sorted(tournaments),
             "known": rel >= 2,   # D+2 to D+5 report a reached outcome as 100%
@@ -106,6 +108,8 @@ def model_spec():
         "min_coverage": fit["MIN_COVERAGE"],
         "po_weight": coef.get("po_weight", fit["PO_WEIGHT"]),   # per position
         "wjc_age_center": fit["WJC_AGE_CENTER"],
+        "height_center": fit["HEIGHT_CENTER"],
+        "height_max": fit["HEIGHT_MAX"],
         # The Pareto group's share of regulars per position, examples near the line, and every confirmed
         # star: NHL id -> the season (start year) of his first star season (training/stars.json).
         "star_share": coef["star_share"],

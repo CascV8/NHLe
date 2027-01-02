@@ -68,6 +68,7 @@ export function nhlPlayer(d) {
   const headshot = d.headshot && !/default|silhouette/i.test(d.headshot) ? d.headshot : null;
   return { src: "nhl", id: String(d.playerId), name: `${d.firstName?.default ?? ""} ${d.lastName?.default ?? ""}`.trim(),
     position: d.position, birthDate: d.birthDate, nation: d.birthCountry, headshot,
+    height: d.heightInInches ?? null,
     draft: dd ? { year: dd.year, round: dd.round, overall: dd.overallPick, team: dd.teamAbbrev } : null, stats };
 }
 
@@ -87,7 +88,7 @@ export function epPlayer(p, lines, drafts) {
   const nhlDraft = (drafts || []).find(x => /nhl/i.test(x.draftType?.slug ?? x.draftType?.name ?? "nhl"));
   return { src: "ep", id: String(p.id), name: p.name ?? `${p.firstName ?? ""} ${p.lastName ?? ""}`.trim(),
     position: p.position ?? p.detailedPosition?.[0], birthDate: p.dateOfBirth, nation: p.nationality?.name ?? null,
-    headshot: p.imageUrl ?? null,
+    headshot: p.imageUrl ?? null, height: p.height?.metrics > 0 ? p.height.metrics / 2.54 : null,
     draft: nhlDraft ? { year: nhlDraft.year, round: nhlDraft.round, overall: nhlDraft.overall,
       team: nhlDraft.team?.name ?? nhlDraft.team?.shortName ?? "" } : null, stats };
 }
@@ -196,7 +197,11 @@ const routes = {
         ep(env, "/draft-selections", { player: id }).catch(() => [])]);
       return epPlayer(p, lines, drafts);
     }
-    return nhlPlayer(await get(`${NHL}/player/${id}/landing`));   // headshot unchecked: api/photo checks it, monthly
+    // The models use the height on draft day (training/heights.py); the landing page has today's
+    const [d, pick] = await Promise.all([get(`${NHL}/player/${id}/landing`),
+      get(`${RECORDS}/draft?${new URLSearchParams({ cayenneExp: `playerId=${id}` })}`).then(r => r.data?.find(x => x.height)).catch(() => null)]);
+    const player = nhlPlayer(d);
+    return { ...player, height: pick?.height ?? player.height };   // headshot unchecked: api/photo checks it, monthly
   },
 
   async draft(q) {

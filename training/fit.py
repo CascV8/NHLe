@@ -33,6 +33,9 @@ Birthday: Forwards get a term for how old the player is within his draft class (
           -0.5 for a birthday on September 15, the youngest, to +0.5 for the September 16
           a year earlier). At the same scoring rate the younger forward does better. It made
           defensemen's predictions no better, so they don't have it (CLASS_AGE_POS).
+Height:   The NHLer models get a term for height on draft day (training/heights.py), in inches from
+          the position's average (HEIGHT_CENTER): at the same scoring rate the taller player is more
+          likely to reach 200 games. It made the star models worse, so they don't have it.
 Outcomes: NHL player = 200+ NHL regular-season games (through the latest season).
           Star = NHL player whose best 3 regular seasons (40+ games) average above
           that season's star line, the top 10% of regulars at his position, on
@@ -67,6 +70,10 @@ DATA = HERE / "data"
 
 CLASS_AGE_POS = {"F"}         # positions with the birthday term (it doesn't help defensemen)
 CLASS_AGE_RIDGE = 1.0          # L2 penalty on it: a N(0, 1) prior per year of age
+HEIGHT_TARGETS = {"nhler"}     # outcomes with the height term (it makes the star models worse)
+HEIGHT_CENTER = {"F": 72.5, "D": 73.5}   # inches: the average draft-day height, which a player without one counts as
+HEIGHT_MAX = 5.0               # inches from the centre it counts up to
+HEIGHT_RIDGE = 4.0             # L2 penalty on it: a N(0, 1) prior per two inches
 CLASSES = range(2006, 2019)    # 2019+ haven't had time to reach 200 GP
 MIN_GP = 10
 MIN_COVERAGE = 0.5
@@ -230,6 +237,11 @@ def class_age(birth, draft_year):
     return age.clip(-0.5, 0.5).fillna(0.0)
 
 
+def height_term(height, pos):
+    """Inches from the position's average, up to HEIGHT_MAX either way; 0 without a height."""
+    return (pd.to_numeric(height) - pos.map(HEIGHT_CENTER)).clip(-HEIGHT_MAX, HEIGHT_MAX).fillna(0.0)
+
+
 def shape(x, kind):
     x = np.maximum(np.asarray(x, float), 0)
     return {"linear": x, "log": np.log1p(x), "sqrt": np.sqrt(x)}[kind]
@@ -244,6 +256,8 @@ def player_seasons():
     draft["pos"] = np.where(draft.position == "D", "D", "F")
     draft["baseYear"] = first_eligible(draft.birthDate).fillna(draft.draftYear).astype(int)
     draft["class_age"] = class_age(draft.birthDate, draft.baseYear)
+    heights = json.loads((HERE / "draft_heights.json").read_text(encoding="utf-8"))
+    draft["height"] = height_term(draft.playerId.astype(str).map(heights), draft.pos)
     ids = set(draft.playerId)
 
     stints, cover, nhl_gp = [], [], {}
@@ -322,11 +336,19 @@ def design(sample, tourn, factors, kind="linear"):
     return np.column_stack(cols)
 
 
-def with_class_age(X, ridge, sample):
-    """``X`` and its ridge with the birthday column at the end, for the positions that have one."""
-    if not set(sample.pos) <= CLASS_AGE_POS:
-        return X, list(ridge)
-    return np.column_stack([X, sample.class_age.to_numpy()]), list(ridge) + [CLASS_AGE_RIDGE]
+def with_player_terms(X, ridge, sample, target):
+    """``X`` and its ridge with the player's own columns at the end: the birthday, for the positions that have one,
+    then the height, for the outcomes that do."""
+    X, ridge = [X], list(ridge)
+    for name, used, penalty in player_terms(sample.pos.iloc[0], target):
+        if used:
+            X.append(sample[name].to_numpy())
+            ridge.append(penalty)
+    return np.column_stack(X), ridge
+
+
+def player_terms(pos, target):
+    return [("class_age", pos in CLASS_AGE_POS, CLASS_AGE_RIDGE), ("height", target in HEIGHT_TARGETS, HEIGHT_RIDGE)]
 
 
 def wjc20_cols(sample, factors):
@@ -342,11 +364,11 @@ def wjc20_cols(sample, factors):
 WJC20_RIDGE = [WJC_RIDGE, WJC_RIDGE * WJC_SCALE ** 2, WJC_RIDGE]
 
 
-def joint_design(group, factors, shapes):
+def joint_design(group, factors, shapes, target):
     """Stack the models in ``group`` (one position, every model with the WJC-20):
-    each keeps its own intercept, pts/84 (in its own shape), WJC-18 and birthday columns,
+    each keeps its own intercept, pts/84 (in its own shape), WJC-18, birthday and height columns,
     and all share the WJC-20 columns at the end."""
-    owns, ridges = zip(*[with_class_age(design(m["sample"], own, factors, shapes[m["rel"]]), ridge_for(own), m["sample"])
+    owns, ridges = zip(*[with_player_terms(design(m["sample"], own, factors, shapes[m["rel"]]), ridge_for(own), m["sample"], target)
                          for m in group for own in [[t for t in m["tourn"] if t != "wjc-20"]]])
     n = sum(len(o) for o in owns)
     X = np.zeros((n, sum(o.shape[1] for o in owns) + len(WJC20_RIDGE)))
@@ -434,6 +456,7 @@ def old_predict(old, prefix, sample, tourn):
     beta = [a, b] + [v for t in sorted(tourn) for v in terms.get(t, (0.0, 0.0))]
     z = X @ np.array(beta)
     z += getattr(old, f"{prefix}_CLASS_AGE", 0.0) * sample.class_age.to_numpy()
+    z += getattr(old, f"{prefix}_HEIGHT", 0.0) * sample.height.to_numpy()
     age_terms = getattr(old, f"{prefix}_WJC_AGE", {})
     if "wjc-20" in tourn and "wjc-20" in age_terms:
         cols = wjc20_cols(sample, factors)
@@ -513,7 +536,7 @@ def fit_models(draft, stints, cover, factors, po_weight, quiet=False):
         m["shape_cv"] = {}
         for target in ("nhler", "star"):
             y = sample[target].to_numpy()
-            fits = {k: with_class_age(design(sample, tourn, factors, k), ridge_for(tourn), sample) for k in SHAPES}
+            fits = {k: with_player_terms(design(sample, tourn, factors, k), ridge_for(tourn), sample, target) for k in SHAPES}
             m["shape_cv"][target] = {k: log_loss(cv_predict(X, y, classes, r), y) for k, (X, r) in fits.items()}
         m["shape"] = {t: min(c, key=c.get) for t, c in m["shape_cv"].items()}
         prepared.append(m)
@@ -524,7 +547,7 @@ def fit_models(draft, stints, cover, factors, po_weight, quiet=False):
         group = [m for m in prepared if m["pos"] == pos and "wjc-20" in m["tourn"]]
         classes = np.concatenate([m["sample"].draftYear.to_numpy() for m in group])
         for target in ("nhler", "star"):
-            X, ridge, rows = joint_design(group, factors, {m["rel"]: m["shape"][target] for m in group})
+            X, ridge, rows = joint_design(group, factors, {m["rel"]: m["shape"][target] for m in group}, target)
             shared = list(range(X.shape[1] - len(WJC20_RIDGE), X.shape[1]))
             y = np.concatenate([m["sample"][target].to_numpy() for m in group])
             beta = fit_logistic(X, y, ridge)
@@ -536,7 +559,6 @@ def fit_models(draft, stints, cover, factors, po_weight, quiet=False):
     results = []
     for m in prepared:
         pos, rel, script, tourn, sample, played = (m[k] for k in ("pos", "rel", "script", "tourn", "sample", "played"))
-        Xp, ridge_p = with_class_age(np.column_stack([np.ones(len(sample)), pooled_x(sample, tourn, factors)]), [1e-6, 1e-6], sample)
         classes = sample.draftYear.to_numpy()
         others = [t for t in tourn if t != "wjc-20"]
         res = {"pos": pos, "rel": rel, "script": script, "n": len(sample), "played": played,
@@ -548,7 +570,9 @@ def fit_models(draft, stints, cover, factors, po_weight, quiet=False):
         for target, prefix in (("nhler", "NHLER"), ("star", "STAR")):
             y = sample[target].to_numpy()
             kind = m["shape"][target]
-            X, ridge = with_class_age(design(sample, tourn, factors, kind), ridge_for(tourn), sample)
+            Xp, ridge_p = with_player_terms(np.column_stack([np.ones(len(sample)), pooled_x(sample, tourn, factors)]), [1e-6, 1e-6],
+                                            sample, target)
+            X, ridge = with_player_terms(design(sample, tourn, factors, kind), ridge_for(tourn), sample, target)
             per_model_cv = log_loss(cv_predict(X, y, classes, ridge), y) if not quiet else float("nan")
             if "wjc-20" in tourn:
                 beta, Xj, cvp = joint[(pos, rel, target)]
@@ -563,9 +587,11 @@ def fit_models(draft, stints, cover, factors, po_weight, quiet=False):
                 wjc = {t: [round(float(beta[2 + 2 * i]), 6), round(float(beta[3 + 2 * i]), 6)]
                        for i, t in enumerate(others)}
                 wjc_age = {}
-            birthday = pos in CLASS_AGE_POS   # its column comes after the model's own terms, before the shared WJC-20 ones
-            slope = round(float(beta[-1 - len(WJC20_RIDGE) if "wjc-20" in tourn else -1]), 6) if birthday else 0.0
-            mres = {"class_age": slope, "intercept": round(float(beta[0]), 6), "coef": round(float(beta[1]), 6),
+            # The player's own columns come last of the model's, before the shared WJC-20 ones
+            own = [name for name, used, _ in player_terms(pos, target) if used]
+            end = len(beta) - (len(WJC20_RIDGE) if "wjc-20" in tourn else 0)
+            terms = {name: round(float(b), 6) for name, b in zip(own, beta[end - len(own):end])}
+            mres = {"class_age": terms.get("class_age", 0.0), "height": terms.get("height", 0.0), "intercept": round(float(beta[0]), 6), "coef": round(float(beta[1]), 6),
                     "shape": kind, "shape_cv": {k: round(v, 5) for k, v in m["shape_cv"][target].items()},
                     # CV log loss of the straight line in raw pts84 (the old shape), for comparison
                     "linear_cv_log_loss": m["shape_cv"][target]["linear"],
@@ -635,6 +661,8 @@ def write_script(res, factors, examples, po_weight):
         star_intercept=f"{res['star']['intercept']: .6f}", star_coef=f"{res['star']['coef']: .6f}",
         star_wjc=wjc_dict(res["star"]["wjc"]), star_wjc_age=wjc_dict(res["star"]["wjc_age"]),
         nhler_class_age=f"{res['nhler']['class_age']: .6f}", star_class_age=f"{res['star']['class_age']: .6f}",
+        nhler_height=f"{res['nhler']['height']: .6f}", star_height=f"{res['star']['height']: .6f}",
+        height_center=HEIGHT_CENTER[pos], height_max=HEIGHT_MAX,
         wjc_age_typical=f"{res.get('wjc_age_median') or 18.0 + rel - 0.5:.1f}",
 
         factors=factor_lines, tournaments=repr(tuple(tourn)), known=known, examples=", ".join(examples))
@@ -698,6 +726,15 @@ def write_report(out, draft):
         "|---|---|---|",
         *[f"| Fwd {'DY' if r['rel'] == 0 else 'D%+d' % r['rel']} | {r['nhler']['class_age']:+.3f} | {r['star']['class_age']:+.3f} |"
           for r in out["models"] if r["pos"] in CLASS_AGE_POS],
+        "",
+        "## Height term (NHLer)",
+        "",
+        f"Log-odds per inch of draft-day height from the position's average ({HEIGHT_CENTER['F']} for forwards, {HEIGHT_CENTER['D']} "
+        f"for defensemen), up to {HEIGHT_MAX:.0f} inches either way. It made the star models worse, so they don't have it.",
+        "",
+        "| Model | Per inch |",
+        "|---|---|",
+        *[f"| {'Fwd' if r['pos'] == 'F' else 'Def'} {'DY' if r['rel'] == 0 else 'D%+d' % r['rel']} | {r['nhler']['height']:+.3f} |" for r in out["models"]],
         "",
         "## World Juniors terms",
         "",

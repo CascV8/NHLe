@@ -35,6 +35,7 @@ League names have no spaces (use dashes). Type 'leagues' at any prompt to list a
 
 import datetime
 import math
+import re
 import sys
 
 # ── Model coefficients ── fit by training/fit.py, see training/REPORT.md ─────
@@ -43,11 +44,11 @@ import sys
 # For the WJC-20, PLAYED also moves by *_WJC_AGE's first number per year of age at
 # the tournament (Jan 1) away from WJC_AGE_CENTER: making an under-20 team at 17
 # says more than making it at 19. Points there count the same at every age (its 0).
-NHLER_INTERCEPT = -5.075354
-NHLER_COEF      =  1.216621
+NHLER_INTERCEPT = -5.424387
+NHLER_COEF      =  1.343152
 NHLER_SHAPE     = 'sqrt'   # COEF multiplies shape(pts/84): "linear", "log" (log(1+x)) or "sqrt"
-NHLER_WJC       = {"wjc-20": (0.699048, 0.033873)}
-NHLER_WJC_AGE   = {"wjc-20": (-0.060424, 0.000000)}
+NHLER_WJC       = {"wjc-20": (0.649199, 0.039836)}
+NHLER_WJC_AGE   = {"wjc-20": (-0.035197, 0.000000)}
 
 STAR_INTERCEPT  = -10.222008
 STAR_COEF       =  2.786283
@@ -59,6 +60,13 @@ STAR_WJC_AGE    = {"wjc-20": (-0.491644, 0.000000)}
 # is, in years: -0.5 (born September 15, the youngest) to +0.5 (September 16 a year earlier).
 NHLER_CLASS_AGE =  0.000000
 STAR_CLASS_AGE  =  0.000000
+
+# Height on draft day: times the inches from the average (HEIGHT_CENTER), up to HEIGHT_MAX
+# either way. The star model doesn't use it.
+NHLER_HEIGHT  =  0.177693
+STAR_HEIGHT   =  0.000000
+HEIGHT_CENTER = 73.5
+HEIGHT_MAX    = 5.0
 
 WJC_AGE_CENTER  = 19.0
 WJC_AGE_TYPICAL = 19.7   # median age at the WJC-20 for this season, the default
@@ -170,16 +178,21 @@ def class_age(birthday):
     return (datetime.date(born.year + late, 9, 15) - born).days / 365.25 - 0.5
 
 
-def p_nhler(pts84, wjc=None, age=None, class_age=0.0):
+def height_term(height):
+    """Inches from the average, from a height in inches; 0 without one."""
+    return 0.0 if height is None else max(-HEIGHT_MAX, min(HEIGHT_MAX, height - HEIGHT_CENTER))
+
+
+def p_nhler(pts84, wjc=None, age=None, class_age=0.0, height=None):
     lo = NHLER_INTERCEPT + NHLER_COEF * shape(pts84, NHLER_SHAPE) + wjc_log_odds(NHLER_WJC, NHLER_WJC_AGE, wjc, age)
-    lo += NHLER_CLASS_AGE * class_age
+    lo += NHLER_CLASS_AGE * class_age + NHLER_HEIGHT * height_term(height)
     return 1.0 / (1.0 + math.exp(-lo))
 
 
-def p_star(pts84, wjc=None, age=None, class_age=0.0):
+def p_star(pts84, wjc=None, age=None, class_age=0.0, height=None):
     lo = STAR_INTERCEPT + STAR_COEF * shape(pts84, STAR_SHAPE) + wjc_log_odds(STAR_WJC, STAR_WJC_AGE, wjc, age)
-    lo += STAR_CLASS_AGE * class_age
-    return min(1.0 / (1.0 + math.exp(-lo)), p_nhler(pts84, wjc, age, class_age))
+    lo += STAR_CLASS_AGE * class_age + STAR_HEIGHT * height_term(height)
+    return min(1.0 / (1.0 + math.exp(-lo)), p_nhler(pts84, wjc, age, class_age, height))
 
 
 def weight(stint):
@@ -199,11 +212,12 @@ def render_bar(p_nhl, p_str, width=40):
     return "[" + "★" * n_star + "█" * (n_nhler - n_star) + "░" * n_empty + "]"
 
 
-def show_result(pts84, stints=None, wjc_stints=(), known_nhler=False, known_star=False, age=None, birthday=None):
+def show_result(pts84, stints=None, wjc_stints=(), known_nhler=False, known_star=False, age=None, birthday=None,
+                height=None):
     wjc = {s["league_key"]: s["pts"] * s["factor"] / s["gp"] * 84 for s in wjc_stints}
     older = class_age(birthday) if birthday else 0.0
-    pn = 1.0 if (known_nhler or known_star) else p_nhler(pts84, wjc, age, older)
-    ps = 1.0 if known_star else p_star(pts84, wjc, age, older)
+    pn = 1.0 if (known_nhler or known_star) else p_nhler(pts84, wjc, age, older, height)
+    ps = 1.0 if known_star else p_star(pts84, wjc, age, older, height)
 
     print()
     print("  " + "═" * 52)
@@ -319,6 +333,27 @@ def collect_wjc():
     return stints, age
 
 
+def parse_height(raw):
+    """Inches from 6'1, 6-1, 73 or 185 cm."""
+    nums = [float(n) for n in re.findall(r"\d+(?:\.\d+)?", raw)]
+    inches = nums[0] * 12 + nums[1] if len(nums) == 2 else nums[0] / 2.54 if nums[0] > 100 else nums[0]
+    if not 60 <= inches <= 85:
+        raise ValueError(raw)
+    return inches
+
+
+def ask_height():
+    """The height in inches, or None."""
+    raw = ask("Height, e.g. 6'1 or 185 cm (or Enter to skip)", default="skip")
+    if raw.lower() in ("skip", ""):
+        return None
+    try:
+        return parse_height(raw)
+    except (ValueError, IndexError):
+        print("    ! Not a height, using the average.")
+        return None
+
+
 def ask_birthday():
     """The birth date, or None; only asked when the model uses it."""
     if not (NHLER_CLASS_AGE or STAR_CLASS_AGE):
@@ -368,9 +403,10 @@ def main():
     po = collect_stints("PLAYOFFS  (optional — 'done' to skip)", "po", optional=True)
     wjc, age = collect_wjc()
     birthday = ask_birthday()
+    height = ask_height()
 
     stints = reg + po
-    show_result(compute_pts84(stints), stints, wjc, known_nhler, known_star, age, birthday)
+    show_result(compute_pts84(stints), stints, wjc, known_nhler, known_star, age, birthday, height)
 
 
 if __name__ == "__main__":

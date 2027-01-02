@@ -37,6 +37,7 @@ for g, models in build.model_spec()['models'].items():
         out[g + rel].append([mod.p_nhler(30, wjc, 17.5), mod.p_star(30, wjc, 17.5), wjc])
         old = mod.class_age('1996-10-28')
         out[g + rel].append([mod.p_nhler(30, {}, None, old), mod.p_star(30, {}, None, old), old])
+        out[g + rel].append([mod.p_nhler(30, {}, None, 0, 75), mod.p_star(30, {}, None, 0, 75)])
 print(json.dumps(out))`);
   for (const [k, rows] of Object.entries(ref)) {
     const group = k[0], rel = +k.slice(1);
@@ -52,6 +53,8 @@ print(json.dumps(out))`);
     close(classAge("1996-10-28"), rows[8][2]);
     const older = probabilities(SPEC, group, rel, 30, {}, null, classAge("1996-10-28"));
     close(older.nhler, rows[8][0]); close(older.star, rows[8][1]);
+    const tall = probabilities(SPEC, group, rel, 30, {}, null, 0, 75);
+    close(tall.nhler, rows[9][0]); close(tall.star, rows[9][1]);
   }
 });
 

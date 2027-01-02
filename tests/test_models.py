@@ -90,6 +90,23 @@ class TestModels(unittest.TestCase):
                         p = [f(20, {"wjc-20": x}, age) for x in range(0, 100, 5)]
                         self.assertEqual(p, sorted(p))
 
+    def test_height(self):
+        for name, m in MODELS.items():
+            with self.subTest(model=name):
+                short, tall = m.HEIGHT_CENTER - 3, m.HEIGHT_CENTER + 3
+                self.assertGreater(m.p_nhler(12, height=tall), m.p_nhler(12, height=short))
+                self.assertEqual(m.p_nhler(12), m.p_nhler(12, height=m.HEIGHT_CENTER))     # no height: the average
+                self.assertEqual(m.p_nhler(12, height=90), m.p_nhler(12, height=m.HEIGHT_CENTER + m.HEIGHT_MAX))
+                self.assertEqual(m.STAR_HEIGHT, 0)
+                for raw in ("6'1", "6-1", "73", "185.42 cm"):
+                    self.assertAlmostEqual(m.parse_height(raw), 73, places=3)
+
+    def test_combine_heights(self):
+        sys.path.insert(0, str(ROOT / "training"))
+        import heights
+        rows = [{"event": "Bench_Press", "value": 9.4, "playerId": 1}, {"event": "Height", "value": 73.25, "playerId": 2, "firstName": "A", "lastName": "B", "draftYear": 2027}]
+        self.assertEqual(heights.combine_heights(rows), [{"playerId": 2, "name": "A B", "draftYear": 2027, "height": 73.25}])
+
     def test_birthday(self):
         for name, m in MODELS.items():
             with self.subTest(model=name):

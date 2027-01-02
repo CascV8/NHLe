@@ -80,6 +80,10 @@ Forwards' models also use the birthday: how much older than the middle of his dr
 (-0.5 to +0.5 years, the cutoff being September 15). At the same scoring rate the younger forward does
 better. It didn't improve the defense models, so they leave it out.
 
+The NHLer models use height too: inches from the position's average on draft day, as the NHL's draft records list it
+(`training/heights.py`, which also takes a height measured at the draft combine when the NHL publishes one). At the same
+scoring rate the taller player is more likely to reach 200 games. It made the star models worse, so they leave it out.
+
 The scripts are generated from `training/model_template.py.in` by `training/fit.py --write`; edit
 the template, not the scripts.
 

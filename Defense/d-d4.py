@@ -29,6 +29,7 @@ Usage:
 League names have no spaces (use dashes). Type 'leagues' at any prompt to list all.
 """
 
+import datetime
 import math
 import sys
 
@@ -49,6 +50,11 @@ STAR_COEF       =  4.293980
 STAR_SHAPE      = 'log'
 STAR_WJC        = {}
 STAR_WJC_AGE    = {}
+
+# Birthday: times CLASS_AGE, how much older than the middle of his draft class the player
+# is, in years: -0.5 (born September 15, the youngest) to +0.5 (September 16 a year earlier).
+NHLER_CLASS_AGE =  0.000000
+STAR_CLASS_AGE  =  0.000000
 
 WJC_AGE_CENTER  = 19.0
 WJC_AGE_TYPICAL = 21.5   # median age at the WJC-20 for this season, the default
@@ -151,14 +157,23 @@ def shape(pts84, kind):
     return {"linear": x, "log": math.log1p(x), "sqrt": math.sqrt(x)}[kind]
 
 
-def p_nhler(pts84, wjc=None, age=None):
+def class_age(birthday):
+    """CLASS_AGE from a birth date, 'YYYY-MM-DD'."""
+    born = datetime.date.fromisoformat(birthday)
+    late = (born.month, born.day) > (9, 15)
+    return (datetime.date(born.year + late, 9, 15) - born).days / 365.25 - 0.5
+
+
+def p_nhler(pts84, wjc=None, age=None, class_age=0.0):
     lo = NHLER_INTERCEPT + NHLER_COEF * shape(pts84, NHLER_SHAPE) + wjc_log_odds(NHLER_WJC, NHLER_WJC_AGE, wjc, age)
+    lo += NHLER_CLASS_AGE * class_age
     return 1.0 / (1.0 + math.exp(-lo))
 
 
-def p_star(pts84, wjc=None, age=None):
+def p_star(pts84, wjc=None, age=None, class_age=0.0):
     lo = STAR_INTERCEPT + STAR_COEF * shape(pts84, STAR_SHAPE) + wjc_log_odds(STAR_WJC, STAR_WJC_AGE, wjc, age)
-    return min(1.0 / (1.0 + math.exp(-lo)), p_nhler(pts84, wjc, age))
+    lo += STAR_CLASS_AGE * class_age
+    return min(1.0 / (1.0 + math.exp(-lo)), p_nhler(pts84, wjc, age, class_age))
 
 
 def weight(stint):
@@ -178,10 +193,11 @@ def render_bar(p_nhl, p_str, width=40):
     return "[" + "★" * n_star + "█" * (n_nhler - n_star) + "░" * n_empty + "]"
 
 
-def show_result(pts84, stints=None, wjc_stints=(), known_nhler=False, known_star=False, age=None):
+def show_result(pts84, stints=None, wjc_stints=(), known_nhler=False, known_star=False, age=None, birthday=None):
     wjc = {s["league_key"]: s["pts"] * s["factor"] / s["gp"] * 84 for s in wjc_stints}
-    pn = 1.0 if (known_nhler or known_star) else p_nhler(pts84, wjc, age)
-    ps = 1.0 if known_star else p_star(pts84, wjc, age)
+    older = class_age(birthday) if birthday else 0.0
+    pn = 1.0 if (known_nhler or known_star) else p_nhler(pts84, wjc, age, older)
+    ps = 1.0 if known_star else p_star(pts84, wjc, age, older)
 
     print()
     print("  " + "═" * 52)
@@ -297,6 +313,21 @@ def collect_wjc():
     return stints, age
 
 
+def ask_birthday():
+    """The birth date, or None; only asked when the model uses it."""
+    if not (NHLER_CLASS_AGE or STAR_CLASS_AGE):
+        return None
+    raw = ask("Birth date YYYY-MM-DD (or Enter to skip)", default="skip")
+    if raw.lower() in ("skip", ""):
+        return None
+    try:
+        class_age(raw)
+        return raw
+    except ValueError:
+        print("    ! Not a date, using the middle of the class.")
+        return None
+
+
 def ask_known_outcomes():
     print("\n  KNOWN OUTCOMES  (if already achieved, outputs 100%)")
     print(f"  {'─' * 40}")
@@ -330,9 +361,10 @@ def main():
         print("\n  ! No regular season data. Exiting."); sys.exit(1)
     po = collect_stints("PLAYOFFS  (optional — 'done' to skip)", "po", optional=True)
     wjc, age = collect_wjc()
+    birthday = ask_birthday()
 
     stints = reg + po
-    show_result(compute_pts84(stints), stints, wjc, known_nhler, known_star, age)
+    show_result(compute_pts84(stints), stints, wjc, known_nhler, known_star, age, birthday)
 
 
 if __name__ == "__main__":

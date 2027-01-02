@@ -76,6 +76,10 @@ same at any age
 already reached 200 GP or had a star season, and if so report that outcome as 100%. On the website a
 confirmed star (training/stars.json) shows 100% from the season he was confirmed, at any age.
 
+Forwards' models also use the birthday: how much older than the middle of his draft class the player is
+(-0.5 to +0.5 years, the cutoff being September 15). At the same scoring rate the younger forward does
+better. It didn't improve the defense models, so they leave it out.
+
 The scripts are generated from `training/model_template.py.in` by `training/fit.py --write`; edit
 the template, not the scripts.
 

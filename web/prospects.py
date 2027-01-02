@@ -24,6 +24,7 @@ import json
 import logging
 import os
 import re
+import sys
 import unicodedata
 from pathlib import Path
 
@@ -66,6 +67,30 @@ FLAKY = {"mestis", "suomi-sarja", "u20-sm-sarja", "u18-sm-sarja", "nl", "sl", "u
 # Prospects instead, when it answers. It challenges GitHub's runners, so the tournaments are only read from a home
 # connection (run this file there during one) and GitHub uses the rows kept from that.
 EP_TABLES = {"nl": "nl", "sl": "sl", "u21-elit": "u21-elit", "iihf-wm20": "wjc-20", "iihf-wm18": "wjc-18"}
+# The check against Elite Prospects, which has every league and tournament on a player's page. Run from a home connection:
+#     python web/prospects.py careers
+# reads EP's league tables (EP_CHECK), finds the prospects who have played more there than their cards say, or in a
+# league their cards lack, and reads those players' EP pages, with its Draft Center pool's and the World Juniors'
+# players'. GitHub's daily build, which EP turns away, merges in what was kept.
+CAREERS = WEB / "prospect_ep_careers.json"   # {"checked": [finished seasons], "players": {player id: {"ep": EP id, "read": date,
+#                                              "stats": [season lines]}}, "births": {EP id: birth date}}; "not" for an EP id
+#                                              that turned out to be a namesake, "card" for a player only EP has
+# Where to look for prospects no league site gave us a birth date for: EP's national-team events (this season's and
+# last's), then the men's leagues, then the juniors. Each new name's EP page is read once, SEEK_LIMIT of them a run.
+SEEK_EVENTS = ["wjc-20", "wjc-18", "hlinka-gretzky-cup", "wjc-20-d1a", "wjc-18-d1a"]
+SEEK_LEAGUES = ["czechia", "slovakia", "del", "nl", "khl", "shl", "liiga", "ncaa", "allsvenskan", "czechia2", "sl", "icehl", "vhl",
+                "mestis", "ohl", "whl", "qmjhl", "ushl", "czechia-u20", "u21-elite", "nahl"]
+SEEK_LIMIT = 600
+HEIGHT_LIMIT = 300    # pages read a run for players no site has given a height for
+SEEK_FROM = 600_000   # EP numbers players as it adds them: today's draft-age players all come later than this
+EP_CHECK = {"ohl": "ohl", "whl": "whl", "qmjhl": "qmjhl", "ushl": "ushl", "bchl": "bchl", "ajhl": "ajhl", "sjhl": "sjhl",
+            "mjhl": "mjhl", "ojhl": "ojhl", "cchl": "cchl", "mjahl": "mjahl", "gojhl": "gohl", "kijhl": "kijhl", "vijhl": "vijhl",
+            "csshl-u18": "csshl", "nahl": "nahl", "ncaa": "ncaa", "khl": "khl", "vhl": "vhl", "mhl": "mhl", "shl": "shl",
+            "hockeyallsvenskan": "allsvenskan", "u20-nationell": "u20-nationell", "u18-nationell": "u18-nationell",
+            "u18-region": "u18-regional", "liiga": "liiga", "mestis": "mestis", "suomi-sarja": "suomi-sarja",
+            "u20-sm-sarja": "u20-sm-sarja", "u18-sm-sarja": "u18-sm-sarja", "czechia": "czechia", "czechia2": "czechia2",
+            "czechia-u20": "czechia-u20", "slovakia": "slovakia", "del": "del", "icehl": "icehl", "nl": "nl", "sl": "sl",
+            "u21-elit": "u21-elite"}   # EP's league -> ours
 # Elite Prospects fills in what the league sites leave out. Its Draft Center pool (the upcoming draft's prospects,
 # with birth dates) gives a draft-year player's country and current team; for everyone else still without a
 # country, EP's league table for his league this season does (matched by name and team).
@@ -121,6 +146,18 @@ def nation_of(v):
     """A table's nationality, or "" for the placeholders some sites print ("N/A")."""
     v = str(v or "").strip()
     return "" if v.lower() in BLANK else v
+
+
+def height_of(v):
+    """A height in inches from what the sites write: 6'1", 6'0.2, 6.03 and 5.10 (feet.inches), 73, 185 (cm); else None."""
+    s = str(v if v is not None else "").strip()
+    m = re.match(r"^([4-7])\s*(?:'|-|\.|’)\s*(\d{1,2}(?:\.\d+)?)\D*$", s)
+    try:
+        inches = int(m[1]) * 12 + float(m[2]) if m else float(s)
+    except ValueError:
+        return None
+    inches = inches / 2.54 if inches > 120 else inches
+    return round(inches, 1) if 60 <= inches <= 85 else None
 
 
 def from_province(prov):
@@ -221,6 +258,7 @@ def tables(seasons, current=None):
                         "pos": position(r.get("position")), "team": r.get("team") or "",
                         "nation": nation_of(r.get("birthcntry")) or nation_of(r.get("nationality")),
                         "site_id": None if site_id is None or site_id != site_id else site_id, "ep": r.get("ep"),
+                        "height": height_of(r.get("height")) or height_of(r.get("height_cm")),
                         "gp": int(r.get("gp") or 0), "g": int(r.get("g") or 0), "a": int(r.get("a") or 0), "pts": int(r.get("pts") or 0)})
                 if code in SLOW and current is not None and y != current:
                     kept[slot] = rows[start:]
@@ -436,6 +474,272 @@ def seed_tournaments(t):
     log.info("Birth dates for tournament rows: %d of %d", sum(isinstance(b, str) for b, c in zip(born, t.code) if c in TOURNAMENTS),
              t.code.isin(TOURNAMENTS).sum())
     return t.assign(born=born)
+
+
+def career_lines(df, aliases, seasons):
+    """EP's career lines as card lines: the seasons the cards use, in leagues and tournaments the models rate.
+    Its NTDP line is the team's whole schedule, USHL games included, which would count those twice: left out."""
+    out = []
+    for r in df.to_dict("records"):
+        key = aliases.get(str(r["league"]).lower()) or aliases.get(str(r["league_name"]).lower())
+        season = int(str(r["season"])[:4])
+        if key and key != "ntdp" and season in seasons:
+            out.append({"season": season, "type": "reg" if r["phase"] == "regular" else "po", "league": key, "team": r["team"] or "",
+                        "gp": int(r["gp"]), "g": int(r["g"]), "a": int(r["a"]), "pts": int(r["tp"])})
+    return out
+
+
+def kept_careers(players):
+    """What CAREERS holds, for the players still in the two classes: (finished seasons checked, {player id: entry},
+    {EP id: birth date})."""
+    d = json.loads(CAREERS.read_text(encoding="utf-8")) if CAREERS.exists() else {}
+    return d.get("checked", []), {pid: c for pid, c in d.get("players", {}).items() if pid in players}, d.get("births", {})
+
+
+def restore_cards(players, lists):
+    """Put back the cards only EP has: the build's league sites don't list those players, or not with a birth date."""
+    d = json.loads(CAREERS.read_text(encoding="utf-8")) if CAREERS.exists() else {}
+    for pid, c in d.get("players", {}).items():
+        if "card" in c and pid not in players and str(c["card"]["class"]) in lists:
+            add_card(players, lists, pid, c["card"])
+
+
+def add_card(players, lists, pid, card):
+    players[pid] = {"id": pid, "draft": None, "stats": [], **card}
+    lists[str(card["class"])]["players"] = sorted({*lists[str(card["class"])]["players"], pid})
+
+
+def find_missing(players, lists, kept, births, tables, y, limit=SEEK_LIMIT):
+    """Cards for draft-eligible players we don't have: whoever EP's events and leagues list that no card is linked to,
+    and whose EP page gives a birth date in the two classes. ``births`` keeps the dates read, so a page is read once."""
+    import build
+    aliases = {**build.model_spec()["aliases"], **EP_CHECK}
+    club = {t[0]: t[3] for t in tables if t[1:3] == (y, "reg")}
+    sources = []
+    for slug in SEEK_EVENTS:
+        for season in (y, y - 1):
+            try:
+                sources.append(ps.eliteprospects.skaters(slug, season))
+            except Exception as e:
+                log.info("Elite Prospects %s %d: %s", slug, season, str(e)[:70])
+    sources += [club[lg].sort_values("tp", ascending=False) for lg in SEEK_LEAGUES if lg in club]
+    linked = {c["ep"] for c in kept.values() if c.get("ep")}
+    queue = {}
+    for df in sources:
+        for r in df.to_dict("records") if len(df) else []:
+            e = r["player_id"]
+            if pd.notna(e) and int(e) >= SEEK_FROM and int(e) not in linked and str(int(e)) not in births and position(str(r["position"]).split("/")[0]) != "G":
+                queue.setdefault(int(e), r)
+    read = dict(list(queue.items())[:limit])
+    log.info("Elite Prospects: %d players without a card to look up, %d this run", len(queue), len(read))
+    df = ps.eliteprospects.careers([r["link"] for r in read.values()]) if read else pd.DataFrame()
+    windows = {int(c): window(int(c)) for c in lists}
+    born_on = {}
+    for pid, p in players.items():
+        born_on.setdefault(p["birthDate"], []).append(pid)
+    added = []
+    for e, lines in df.groupby("player_id") if len(df) else []:
+        r, born = read[int(e)], lines.dob.iloc[0]
+        births[str(int(e))] = born or ""
+        cls = next((c for c, (lo, hi) in windows.items() if born and lo <= born <= hi), None)
+        if cls is None:
+            continue
+        mine = [pid for pid in born_on.get(born, []) if same_person(players[pid]["name"], r["player"])]
+        if len(mine) > 1:
+            continue
+        entry = {"ep": int(e), "read": dt.date.today().isoformat(), "stats": career_lines(lines, aliases, {y - 1, y}),
+                 "height": page_height(lines)}
+        if mine:   # he has a card, under another spelling or league: now it's linked
+            kept[mine[0]] = {**kept.get(mine[0], {}), **entry}
+            continue
+        now = lines[(lines.season.str[:4] == str(y)) & (lines.phase == "regular") & ~lines.league.isin([*SEEK_EVENTS, "international-jr"])]
+        now = now.sort_values("gp", ascending=False)
+        slug = now.league.iloc[0] if len(now) else ""
+        card = {"name": r["player"], "birthDate": born, "position": position(str(r["position"]).split("/")[0]),
+                "team": (now.team.iloc[0] or "") if len(now) else "", "league": aliases.get(slug, slug), "nation": nation_of(r["nation"]), "class": cls}
+        pid = f"{name_key(r['player']).replace(' ', '-')}-{born}"
+        if pid in players:
+            continue
+        add_card(players, lists, pid, card)
+        kept[pid] = {**entry, "card": card}
+        born_on.setdefault(born, []).append(pid)
+        added.append(f"{r['player']} ({cls})")
+    log.info("Elite Prospects: %d new cards: %s", len(added), ", ".join(added))
+
+
+def ep_gaps(players, kept, league, season, phase, df):
+    """Compare one EP league table with the cards: the players to read, because EP has more games for them there.
+    Learns EP ids (by name, and by team when the spelling or the name isn't unique) and fills in missing countries."""
+    games = lambda p: sum(s["gp"] for s in p["stats"] if (s["season"], s["type"], s["league"]) == (season, phase, league))
+    known = {}
+    for pid, c in kept.items():
+        if c.get("ep"):
+            known.setdefault(c["ep"], pid)
+    rows, by_key = {}, {}
+    df = df[df.player_id.notna() & (pd.to_numeric(df.gp, errors="coerce") > 0)]   # some are listed without games
+    for r in df.to_dict("records"):
+        if r["player"]:
+            rows.setdefault(int(r["player_id"]), []).append(r)
+    for e, rs in rows.items():
+        by_key.setdefault(match_key(rs[0]["player"]), []).append(e)
+    for pid, p in players.items():
+        if kept.get(pid, {}).get("ep") or not games(p):
+            continue
+        teams = [s["team"] for s in p["stats"] if (s["season"], s["type"], s["league"]) == (season, phase, league)]
+        mates = lambda e: any(same_team(t, r["team"]) for t in teams for r in rows[e])
+        hits = by_key.get(match_key(p["name"]), [])
+        if len(hits) != 1:
+            hits = [e for e in hits or rows if mates(e) and same_person(p["name"], rows[e][0]["player"])]
+        if len(hits) == 1 and hits[0] not in known and hits[0] not in kept.get(pid, {}).get("not", []):
+            kept.setdefault(pid, {})["ep"] = hits[0]
+            known[hits[0]] = pid
+    short = set()
+    for e, rs in rows.items():
+        pid = known.get(e)
+        if pid is None:
+            continue
+        nation = nation_of(rs[0].get("nation"))
+        if nation and not players[pid]["nation"]:
+            players[pid]["nation"] = nation
+        if sum(int(r["gp"]) for r in rs) > games(players[pid]):
+            short.add(pid)
+    return short
+
+
+def check_games(players, checked, kept, y, today):
+    """Every league in EP_CHECK against the cards: this season's on every run, last season's once. -> the players short,
+    and the tables read."""
+    slots = [(y, "reg")] + ([(y, "po")] if 2 <= today.month <= 8 else [])
+    slots += [] if y - 1 in checked else [(y - 1, "reg"), (y - 1, "po")]
+    tables, unread = [], []
+    for season, phase in slots:
+        for slug, league in EP_CHECK.items():
+            try:
+                df = ps.eliteprospects.skaters(slug, season, stats="regular" if phase == "reg" else "postseason")
+            except Exception as e:
+                log.info("Elite Prospects %s %d %s: %s", slug, season, phase, str(e)[:70])
+                df = pd.DataFrame()
+            if df.empty:
+                unread += [(slug, season)] if phase == "reg" else []   # a league's playoffs may simply not exist
+                continue
+            tables.append((league, season, phase, df))
+    for t in tables:   # first who's who, so that a player known from one league is found in all of them
+        ep_gaps(players, kept, *t)
+    short = set()
+    for league, season, phase, df in tables:
+        gaps = ep_gaps(players, kept, league, season, phase, df)
+        log.info("Elite Prospects %s %d %s: %d players, %d prospects short", league, season, phase, len(df), len(gaps))
+        short |= gaps
+    if y - 1 not in checked and not any(season == y - 1 for _, season in unread):
+        checked.append(y - 1)
+    log.info("Elite Prospects: %d prospects short of games; tables with nothing in them: %s", len(short), unread or "none")
+    return short, tables
+
+
+def page_height(lines):
+    return height_of(lines.height_cm.iloc[0]) if "height_cm" in lines else None
+
+
+def combine(players):
+    """Heights measured at the draft combine, from the NHL's feed (asked on every run), over any other source's."""
+    sys.path.insert(0, str(WEB.parent / "training"))
+    import heights
+    try:
+        rows = heights.combine_heights()
+    except Exception as e:
+        log.info("combine: %s", str(e)[:70])
+        return
+    found = 0
+    for r in rows:
+        mine = [p for p in players.values() if p["class"] == r["draftYear"] and same_person(p["name"], r["name"])]
+        if len(mine) == 1:
+            mine[0]["height"] = r["height"]
+            found += 1
+    log.info("combine: %d measured heights, %d for these classes", len(rows), found)
+
+
+def read_careers(players, kept, pids, seasons):
+    """Read these players' EP pages and keep their lines. A page that can't be read keeps its last ones."""
+    import build   # this folder's build.py: how EP's league names map to the models' leagues
+    aliases = {**build.model_spec()["aliases"], **EP_CHECK}
+    ids = {pid: kept[pid]["ep"] for pid in pids if kept.get(pid, {}).get("ep")}
+    df = ps.eliteprospects.careers([f"/player/{e}/{pid[:-11]}" for pid, e in ids.items()]) if ids else pd.DataFrame()
+    by_ep = dict(list(df.groupby("player_id"))) if len(df) else {}
+    for pid, e in ids.items():
+        if e not in by_ep:
+            continue
+        # his birth date has to agree: an id matched to the wrong player must not bring his stats along
+        if by_ep[e].dob.iloc[0] == players[pid]["birthDate"]:
+            kept[pid] |= {"read": dt.date.today().isoformat(), "stats": career_lines(by_ep[e], aliases, seasons), "height": page_height(by_ep[e])}
+        else:
+            log.info("%s: Elite Prospects' %d is someone else, born %s", pid, e, by_ep[e].dob.iloc[0])
+            kept[pid] = {"not": [*kept[pid].get("not", []), e]}
+    log.info("Elite Prospects careers: %d of %d pages", len(by_ep), len(ids))
+
+
+def merge_careers(players, kept):
+    """Put the kept EP lines on the cards: a league, season and phase we lack, or have with fewer games than EP."""
+    changed = 0
+    slot = lambda s: (s["season"], s["type"], s["league"])
+    for pid, c in kept.items():
+        if pid not in players:
+            continue
+        mine, ep = {}, {}
+        for rows, to in ((players[pid]["stats"], mine), (c.get("stats", []), ep)):
+            for s in rows:
+                to.setdefault(slot(s), []).append(s)
+        games = lambda rows: sum(s["gp"] for s in rows)
+        better = {k: rows for k, rows in ep.items() if games(rows) > games(mine.get(k, []))}
+        if c.get("height") and not players[pid].get("height"):
+            players[pid]["height"] = c["height"]
+        if better:
+            players[pid]["stats"] = [s for rows in {**mine, **better}.values() for s in rows]
+            changed += 1
+    log.info("Elite Prospects careers: new lines for %d players", changed)
+
+
+def careers(today=None):
+    """The home refresh: the tournaments, and every prospect's games checked against EP, merged into the built cards."""
+    out = json.loads(OUT.read_text(encoding="utf-8"))
+    y, players = out["season"], out["players"]
+    refused = json.loads(REFUSED.read_text(encoding="utf-8")) if REFUSED.exists() else {}
+    people = [{"code": "", "name": p["name"], "born": p["birthDate"], "nation": p["nation"], "season": y, "ep": None, "pid": pid}
+              for pid, p in players.items() if p["birthDate"]]
+    for code in TOURNAMENTS:
+        df = ep_table(code, y, "regular")
+        if df is None:
+            continue
+        rows = [{"code": code, "country": "International", "season": y, "type": "reg", "name": r["player"], "key": name_key(r["player"]),
+                 "born": None, "pos": position(r["position"]), "team": r["team"] or "", "nation": nation_of(r["nationality"]),
+                 "site_id": None, "ep": r["ep"], "gp": int(r["gp"] or 0), "g": int(r["g"] or 0), "a": int(r["a"] or 0),
+                 "pts": int(r["pts"] or 0)} for r in df.to_dict("records")]
+        refused[f"{code}:{y}:regular"] = {"read": (today or dt.date.today()).isoformat(), "rows": rows}
+        t = seed_tournaments(pd.DataFrame(people + rows))
+        found = {}
+        for r in people:
+            found.setdefault(r["born"], []).append(r)
+        for r in t[t.code == code].itertuples():
+            same = [q["pid"] for q in found.get(r.born, []) if same_person(q["name"], r.name)] if isinstance(r.born, str) else []
+            if len(same) == 1:
+                players[same[0]].setdefault("ep", int(r.ep))
+    REFUSED.write_text(json.dumps(dict(sorted(refused.items())), ensure_ascii=False, separators=(",", ":"), default=str), encoding="utf-8")
+    restore_cards(players, out["classes"])
+    checked, kept, births = kept_careers(players)
+    for pid, p in players.items():
+        if p.get("ep") and p["ep"] not in kept.get(pid, {}).get("not", []):
+            kept.setdefault(pid, {})["ep"] = int(p["ep"])
+    always = {pid for pid, p in players.items() if p.get("ep")}   # the pool and the tournaments
+    short, tables = check_games(players, checked, kept, y, today or dt.date.today())
+    # Whoever has no height yet, a few hundred a run ("height" in his entry: his page was read, with or without one)
+    no_height = [pid for pid, c in kept.items() if c.get("ep") and "height" not in c and not players[pid].get("height")]
+    log.info("Elite Prospects: %d players without a height", len(no_height))
+    read_careers(players, kept, sorted(always | short | set(no_height[:HEIGHT_LIMIT])), {y - 1, y})
+    find_missing(players, out["classes"], kept, births, tables, y)
+    merge_careers(players, kept)
+    combine(players)
+    CAREERS.write_text(json.dumps({"checked": checked, "players": dict(sorted(kept.items())), "births": births}, ensure_ascii=False,
+                                  separators=(",", ":")), encoding="utf-8")
+    OUT.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
 
 def ep_league_nations(players, season, cache):
@@ -684,6 +988,12 @@ def build(today=None):
                 "draft": None, "class": draft_year,
                 "stats": [{"season": int(r.season), "type": r.type, "league": KEYS.get(r.code, r.code), "team": r.team,
                            "gp": r.gp, "g": r.g, "a": r.a, "pts": r.pts} for r in g.itertuples() if r.gp > 0]}
+            ep_id = next((int(e) for e in g.ep if pd.notna(e)), None)
+            if ep_id:
+                players[pid]["ep"] = ep_id
+            tall = g.dropna(subset=["height"]).sort_values("season").height if "height" in g else []
+            if len(tall):
+                players[pid]["height"] = float(tall.iloc[-1])
             spellings[pid] = set(g.name)
             ids.append(pid)
         if draft_year == y + 1:
@@ -709,6 +1019,8 @@ def build(today=None):
                                     "nation": r.get("birthCountry", ""), "draft": None, "class": draft_year, "stats": []}
                     ids.append(pid)
                 ranks[list_name][pid] = r.get("finalRank") or r.get("midtermRank")
+                if height_of(r.get("heightInInches")):   # Central Scouting measures its players: better than a team's listing
+                    players[pid]["height"] = height_of(r["heightInInches"])
         # Saved rankings, matched by name within the class (and birth date when the list gives one)
         for list_name, rows in own_rankings(draft_year).items():
             ranks[list_name], missing = {}, []
@@ -728,6 +1040,9 @@ def build(today=None):
                      f" ({', '.join(missing)})" if missing else "")
         lists[str(draft_year)] = {"label": label, "players": sorted(set(ids)), "rankings": ranks}
         log.info("%d class (%s): %d players, rankings: %s", draft_year, label, len(set(ids)), list(ranks) or "none yet")
+    restore_cards(players, lists)
+    merge_careers(players, kept_careers(players)[1])
+    combine(players)
     ep_league_nations(players, y, nations)
     NATIONS.write_text(json.dumps(dict(sorted(nations.items())), ensure_ascii=False), encoding="utf-8")
     GAMES.write_text(json.dumps(dict(sorted(new_games.items())), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -738,4 +1053,4 @@ def build(today=None):
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
-    build()
+    careers() if sys.argv[1:] == ["careers"] else build()

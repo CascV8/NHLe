@@ -115,6 +115,66 @@ class TestSamePerson(unittest.TestCase):
             self.assertIsNone(prospects.ep_table("iihf-wm20", 2025, "regular"))
             ep.assert_not_called()
 
+    def test_ep_career_lines_fill_gaps_and_newer_games(self):
+        line = lambda lg, gp, pts, season=2026: {"season": season, "type": "reg", "league": lg, "team": "", "gp": gp, "g": 0, "a": pts, "pts": pts}
+        players = {"a": {"stats": [line("ohl", 30, 20), line("shl", 9, 1)]}}
+        prospects.merge_careers(players, {"a": {"ep": 7, "stats": [line("ohl", 28, 18), line("shl", 10, 2), line("wjc-20", 4, 4)]},
+                                          "gone": {"ep": 8, "stats": []}})
+        self.assertEqual({s["league"]: (s["gp"], s["pts"]) for s in players["a"]["stats"]},
+                         {"ohl": (30, 20), "shl": (10, 2), "wjc-20": (4, 4)})
+        df = pd.DataFrame([{"season": s, "league": lg, "league_name": n, "phase": "regular", "team": "T", "gp": 4, "g": 1, "a": 1, "tp": 2}
+                           for s, lg, n in (("2026-2027", "wjc-20", "WJC-20"), ("2026-2027", "usdp", "USDP"), ("2026-2027", "international-jr", "International-Jr"),
+                                            ("2019-2020", "wjc-20", "WJC-20"))])
+        got = prospects.career_lines(df, {"wjc-20": "wjc-20", "usdp": "ntdp"}, {2025, 2026})
+        self.assertEqual([(s["league"], s["season"], s["pts"]) for s in got], [("wjc-20", 2026, 2)])
+
+    def test_games_short_of_elite_prospects_are_found(self):
+        def card(name, *lines, nation="Canada"):
+            return {"name": name, "nation": nation, "stats": [{"season": 2026, "type": "reg", "league": lg, "team": tm, "gp": gp} for lg, tm, gp in lines]}
+        players = {"short": card("Al One", ("ohl", "Erie", 20), nation=""), "level": card("Bo Two", ("ohl", "Erie", 20)),
+                   "called-up": card("Cy Three", ("gohl", "Komoka", 9)), "twin": card("Ed Four", ("ohl", "Erie", 5)),
+                   "namesake": card("Flo Five", ("ohl", "Erie", 5))}
+        row = lambda e, name, team, gp: {"player_id": e, "player": name, "team": team, "gp": gp, "nation": "USA"}
+        df = pd.DataFrame([row(1, "Al One", "Erie Otters", 21), row(2, "Bo Two", "Erie Otters", 20), row(3, "Cy Three", "Erie Otters", 1),
+                           row(4, "Ed Four", "Erie Otters", 6), row(5, "Ed Four", "Sarnia Sting", 30), row(6, "Flo Five", "Erie Otters", 9),
+                           row(7, "Gus Six", "Erie Otters", None)])
+        kept = {"called-up": {"ep": 3}, "namesake": {"not": [6]}}
+        self.assertEqual(prospects.ep_gaps(players, kept, "ohl", 2026, "reg", df), {"short", "called-up", "twin"})
+        self.assertEqual({pid: c.get("ep") for pid, c in kept.items()}, {"short": 1, "level": 2, "called-up": 3, "twin": 4, "namesake": None})
+        self.assertEqual(players["short"]["nation"], "USA")
+
+    def test_missing_prospects_get_cards(self):
+        row = lambda e, name, pos="C": {"player_id": e, "player": name, "position": pos, "nation": "Czechia", "team": "Plzen", "gp": 9, "tp": 4, "link": f"/player/{e}/x"}
+        table = pd.DataFrame([row(900001, "New Guy"), row(900002, "Old Guy"), row(900003, "Alexander Known"), row(900004, "Goalie Guy", "G"), row(15130, "Roman Veteran")])
+        born = {900001: "2009-01-02", 900002: "2005-01-02", 900003: "2009-03-03"}
+        asked = []
+        def careers(links):
+            asked.extend(int(l.split("/")[2]) for l in links)
+            return pd.DataFrame([{"player_id": e, "dob": born[e], "season": "2026-2027", "phase": "regular", "league": "czechia", "league_name": "Czechia",
+                                  "team": "Plzen", "gp": 9, "g": 1, "a": 3, "tp": 4} for e in asked])
+        old = prospects.ps.eliteprospects.careers, prospects.ps.eliteprospects.skaters
+        prospects.ps.eliteprospects.careers, prospects.ps.eliteprospects.skaters = careers, lambda *a, **k: pd.DataFrame()
+        try:
+            players = {"known-alex-2009-03-03": {"name": "Alex Known", "birthDate": "2009-03-03", "stats": []}}
+            lists, kept, births = {"2027": {"players": ["known-alex-2009-03-03"]}}, {}, {}
+            prospects.find_missing(players, lists, kept, births, [("czechia", 2026, "reg", table)], 2026)
+        finally:
+            prospects.ps.eliteprospects.careers, prospects.ps.eliteprospects.skaters = old
+        self.assertEqual(asked, [900001, 900002, 900003])   # not the goalie, nor the veteran
+        self.assertEqual(lists["2027"]["players"], ["guy-new-2009-01-02", "known-alex-2009-03-03"])
+        self.assertEqual((players["guy-new-2009-01-02"]["league"], kept["guy-new-2009-01-02"]["stats"][0]["pts"]), ("czechia", 4))
+        self.assertEqual(kept["known-alex-2009-03-03"]["ep"], 900003)
+        self.assertEqual(len(births), 3)
+
+    def test_heights(self):
+        for raw, inches in (("6.03", 75), ("5.10", 70), ("6'1", 73), ("6'0.2", 72.2), ("5'10\"", 70), ("186", 73.2), (185.42, 73), (73, 73), ("6'11", 83)):
+            self.assertEqual(prospects.height_of(raw), inches, raw)
+        for raw in ("", None, "nan", float("nan"), "0", "N/A", "6'40", 12):
+            self.assertIsNone(prospects.height_of(raw), raw)
+        players = {"a": {"stats": []}, "b": {"stats": [], "height": 72.0}}
+        prospects.merge_careers(players, {"a": {"ep": 1, "height": 75.0}, "b": {"ep": 2, "height": 75.0}})
+        self.assertEqual((players["a"]["height"], players["b"]["height"]), (75.0, 72.0))   # a listing already there stays
+
     def test_same_team(self):
         self.assertTrue(prospects.same_team("HC Kometa Brno U20", "HC KOMETA BRNO"))
         self.assertTrue(prospects.same_team("CSKA Moskva", "CSKA"))

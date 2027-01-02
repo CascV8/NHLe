@@ -21,3 +21,7 @@ pareto/pareto_results_by_season.csv
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# The home refresh of Elite Prospects data (web/refresh_ep.ps1)
+.ep-refresh-clone
+refresh_ep.log

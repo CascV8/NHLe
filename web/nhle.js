@@ -42,11 +42,12 @@ export function wjcLogOdds(terms, ageTerms, wjc, age, center) {
 export const shape = (x, kind) => kind === "log" ? Math.log1p(Math.max(x, 0)) : kind === "sqrt" ? Math.sqrt(Math.max(x, 0)) : x;
 const unshape = (v, kind) => kind === "log" ? Math.expm1(v) : kind === "sqrt" ? Math.max(v, 0) ** 2 : v;
 
-export function probabilities(spec, group, rel, pts84, wjc = {}, age = null) {
+export function probabilities(spec, group, rel, pts84, wjc = {}, age = null, classAge = 0) {
   const m = spec.models[group][String(rel)];
   const a = age ?? m.wjc_age_typical ?? spec.wjc_age_center;
   const x = m.x_cap != null ? Math.min(pts84, m.x_cap) : pts84;   // no extrapolating past the training data
-  const lo = k => m[k][0] + m[k][1] * shape(x, m.shape?.[k]) + wjcLogOdds(m.wjc[k], m.wjc_age[k], wjc, a, spec.wjc_age_center);
+  const lo = k => m[k][0] + m[k][1] * shape(x, m.shape?.[k]) + wjcLogOdds(m.wjc[k], m.wjc_age[k], wjc, a, spec.wjc_age_center)
+    + (m.class_age?.[k] ?? 0) * classAge;
   const nhler = sigmoid(lo("nhler"));
   return { nhler, star: Math.min(sigmoid(lo("star")), nhler) };
 }
@@ -55,6 +56,13 @@ export function probabilities(spec, group, rel, pts84, wjc = {}, age = null) {
 export function ageOnJan1(birthDate, year) {
   const born = Date.parse(birthDate);
   return Number.isNaN(born) ? null : (Date.UTC(year, 0, 1) - born) / (365.25 * 86400e3);
+}
+
+/** Years older than the middle of his draft class: -0.5 (born September 15, the youngest) to +0.5; 0 without a date. */
+export function classAge(birthDate) {
+  const born = Date.parse(birthDate);
+  if (Number.isNaN(born)) return 0;
+  return (Date.UTC(firstEligibleDraft(birthDate) - 18, 8, 15) - born) / (365.25 * 86400e3) - 0.5;
 }
 
 /** "F" or "D" from any position code (C, LW, R, D, "C/LW", ...); null for goalies. */
@@ -118,7 +126,7 @@ export function buildCard(spec, player, current) {
     // with min_gp games in rated leagues the card still rates it, on those games alone, and says so.
     if (ratedGp < spec.min_coverage * leagueGp) out.partial = `rated on ${ratedGp} of ${leagueGp} games: the rest in leagues without a factor`;
     out.wjcAge = ageOnJan1(player.birthDate, year + 1);
-    Object.assign(out, probabilities(spec, group, rel, out.pts84, out.wjc, out.wjcAge));
+    Object.assign(out, probabilities(spec, group, rel, out.pts84, out.wjc, out.wjcAge, classAge(player.birthDate)));
     // The WJC as NHLe: the league pts/84 that would give the same NHLer odds with no WJC, so the
     // card's line can show a big tournament in the same units as the season.
     if (Object.keys(out.wjc).length) {

@@ -81,6 +81,8 @@ def model_spec():
             "wjc": {"nhler": m["nhler"].get("wjc", {}), "star": m["star"].get("wjc", {})},
             # WJC-20 slopes per year of age at the tournament, from fit["WJC_AGE_CENTER"]
             "wjc_age": {"nhler": m["nhler"].get("wjc_age", {}), "star": m["star"].get("wjc_age", {})},
+            # Birthday: per year older than the middle of the draft class (0 for defensemen)
+            "class_age": {"nhler": m["nhler"].get("class_age", 0.0), "star": m["star"].get("class_age", 0.0)},
             "wjc_age_typical": m.get("wjc_age_median"),
             "tournaments": sorted(tournaments),
             "known": rel >= 2,   # D+2 to D+5 report a reached outcome as 100%

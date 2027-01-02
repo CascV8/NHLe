@@ -90,6 +90,17 @@ class TestModels(unittest.TestCase):
                         p = [f(20, {"wjc-20": x}, age) for x in range(0, 100, 5)]
                         self.assertEqual(p, sorted(p))
 
+    def test_birthday(self):
+        for name, m in MODELS.items():
+            with self.subTest(model=name):
+                self.assertAlmostEqual(m.class_age("2009-09-15"), -0.5, delta=0.01)   # the youngest of the 2027 class
+                self.assertAlmostEqual(m.class_age("2008-09-16"), 0.5, delta=0.01)    # the oldest
+                young, old = [(m.p_nhler(12, class_age=a), m.p_star(12, class_age=a)) for a in (-0.5, 0.5)]
+                if "fwd" in m.__file__:
+                    self.assertTrue(young[0] > old[0] and young[1] > old[1])
+                else:
+                    self.assertEqual(young, old)   # the defense models don't use it
+
     def test_tournaments_not_a_league_choice(self):
         for name, m in MODELS.items():
             for t in m.TOURNAMENTS:

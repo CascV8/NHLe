@@ -24,21 +24,23 @@ html { scrollbar-gutter: stable; }   /* a short list has no page scrollbar: keep
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 var(--body); }
 .wrap { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
 a { color: var(--accent); }
-header { margin-bottom: 16px; }
-.nav { margin: 0 0 6px; font: 600 .86rem var(--body); }
-h1 { font: 700 2.4rem/1 var(--display); text-transform: uppercase; letter-spacing: .02em; margin: 0; }
+header { margin-bottom: 14px; }
+.nav { margin: 0 0 6px; font: 600 .88rem var(--body); color: var(--muted); }
+.nav a { color: var(--muted); text-decoration: none; }
+.nav a:hover { color: var(--ink); text-decoration: underline; }
+.nav b { color: var(--ink); font-weight: 600; }
+h1 { font: 700 2.4rem/1 var(--display); letter-spacing: .02em; margin: 0; }
 h1 span { color: var(--accent); }
-.sub { color: var(--muted); margin: 6px 0 0; max-width: 70ch; }
-h2 { font: 600 .8rem var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+.sub { color: var(--muted); margin: 4px 0 0; }
 button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 input, select { font: 600 .95rem var(--body); color: var(--ink); background: var(--surface); border: 1px solid var(--line);
   border-radius: 6px; padding: 8px 10px; }
 label { display: inline-flex; gap: 6px; align-items: center; font: 600 .78rem var(--body); text-transform: uppercase;
   letter-spacing: .03em; color: var(--muted); }
 
-.find { position: relative; max-width: 520px; margin-bottom: 18px; }
-.find input { width: 100%; font-size: 1.05rem; padding: 10px 12px; }
-.results { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none;
+.find { position: relative; flex: 0 1 300px; min-width: 220px; }
+.find input { width: 100%; }
+.results { position: absolute; z-index: 5; left: 0; width: max(100%, min(520px, 100vw - 32px)); top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none;
   background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / .12);
   max-height: 360px; overflow-y: auto; }
 .results li { padding: 7px 9px; border-radius: 5px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; }
@@ -47,7 +49,6 @@ label { display: inline-flex; gap: 6px; align-items: center; font: 600 .78rem va
 
 .pick { display: inline; padding: 0; border: 0; background: none; color: var(--ink); font: 600 1em var(--body);
   cursor: pointer; text-align: left; }
-td .pick { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .pick:hover { text-decoration: underline; }
 .dim { color: var(--muted); }
 .msg { color: var(--muted); padding: 10px 0; }
@@ -58,8 +59,9 @@ td .pick { display: block; max-width: 100%; overflow: hidden; text-overflow: ell
   color: var(--muted); padding: 7px 12px; cursor: pointer; }
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
-.browse { margin-top: 28px; }
-.bar-row { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; margin-bottom: 10px; }
+.bar-row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-bottom: 12px; }
+#card-area:not(:empty) { margin-bottom: 28px; }
+@media (max-width: 600px) { .find { flex: 1 1 100%; } }
 /* Tables fill the page's width with fixed columns (a <colgroup>), so every draft class and league is laid out the
    same whatever its names; a value too long for its column ends in "…" with the whole of it on hover. */
 .table { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; max-height: 560px; overflow-y: auto;
@@ -70,16 +72,17 @@ th { font: 600 .74rem var(--display); letter-spacing: .08em; text-transform: upp
 td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
 td, th { overflow: hidden; text-overflow: ellipsis; }
 th.l, td.l { text-align: left; }
-.browse table { min-width: 780px; }   /* a phone scrolls the table rather than crushing its columns */
+.browse table { min-width: 720px; }   /* a phone scrolls the table rather than crushing its columns */
 tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: var(--track); }
 /* Draft class: a divider row where each round starts (pick order only). */
 tr.round td { font: 600 .74rem var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
   text-align: left; background: var(--track); padding: 5px 8px; position: sticky; top: var(--head-h, 32px); }
 tr.round:hover { background: none; }
-/* Star and NHLer cells: the card's yellow and green, deeper the likelier (shade set inline). */
+/* Star and NHLer cells: the card's yellow and green, deeper the likelier (shade set inline), never so
+   bright that white numbers stop being readable. */
 td.pct { font-weight: 700; min-width: 3.2em; }
-td.pct.dark { color: var(--bg); }
+th.as-is { text-transform: none; }
 .team-logo { width: 26px; height: 26px; vertical-align: middle; }
 .flag { width: 21px; height: 14px; object-fit: cover; border-radius: 2px; vertical-align: -2px;
   box-shadow: 0 0 0 1px rgb(255 255 255 / .14); }
@@ -169,37 +172,35 @@ tr.round td { z-index: 1; }
 <body>
 <div class="wrap">
   <header>
-    <p class="nav"><a href="./" class="back-link" onclick="if (document.referrer &amp;&amp; history.length &gt; 1) { history.back(); return false; }">← Back</a> · <a href="./">Home</a></p>
-    <h1>NHLe <span>Prospect Cards</span></h1>
-    <p class="sub">Look up any prospect to see their scoring translated to an NHL rate each season, from the year before their draft
-      to five years after it, and the chances that rate has historically meant: a star, an NHLer (200+ games) or a bust.</p>
+    <p class="nav"><a href="./">Home</a> / <b>NHLe prospects</b></p>
+    <h1>NHLe <span>PROSPECT CARDS</span></h1>
+    <p class="sub">Scoring as an NHL rate, and how often it led to a star or a 200-game NHLer.<span id="one-season"></span></p>
   </header>
 
-  <div class="find" role="combobox" aria-haspopup="listbox" aria-owns="results" aria-expanded="false" id="find">
-    <input type="search" id="q" placeholder="Search a player" aria-label="Search a player" aria-autocomplete="list" autocomplete="off">
-    <ul class="results" id="results" role="listbox" hidden></ul>
+  <div class="bar-row">
+    <div class="find" role="combobox" aria-haspopup="listbox" aria-owns="results" aria-expanded="false" id="find">
+      <input type="search" id="q" placeholder="Search a player" aria-label="Search a player" aria-autocomplete="list" autocomplete="off">
+      <ul class="results" id="results" role="listbox" hidden></ul>
+    </div>
+    <div class="seg" role="group" aria-label="Browse by" id="browse-by" hidden>
+      <button type="button" data-tab="draft" aria-pressed="true">Draft class</button>
+      <button type="button" data-tab="league" aria-pressed="false" id="league-tab">League</button>
+    </div>
+    <label for="draft-year" data-for="draft">Draft <select id="draft-year"></select></label>
+    <label for="draft-rank" data-for="draft" id="rank-label" hidden>Ranking <select id="draft-rank"></select></label>
+    <label for="draft-season" data-for="draft">Season <select id="draft-season">
+      <option value="latest">Latest</option><option value="-1">D-1</option><option value="0">DY</option>
+      <option value="1">D+1</option><option value="2">D+2</option><option value="3">D+3</option>
+      <option value="4">D+4</option><option value="5">D+5</option>
+    </select></label>
+    <span class="dim" id="draft-progress" data-for="draft"></span>
+    <label for="league" data-for="league" hidden>League <select id="league"></select></label>
+    <label for="league-season" data-for="league" hidden>Season <select id="league-season"></select></label>
   </div>
 
   <div id="card-area" aria-live="polite"></div>
 
   <section class="browse">
-    <div class="bar-row">
-      <h2 style="margin:0">Browse</h2>
-      <div class="seg" role="group" aria-label="Browse by">
-        <button type="button" data-tab="draft" aria-pressed="true">Draft class</button>
-        <button type="button" data-tab="league" aria-pressed="false" id="league-tab" hidden>League</button>
-      </div>
-      <label for="draft-year" data-for="draft">Draft <select id="draft-year"></select></label>
-      <label for="draft-rank" data-for="draft" id="rank-label" hidden>Ranking <select id="draft-rank"></select></label>
-      <label for="draft-season" data-for="draft">Season <select id="draft-season">
-        <option value="latest">Latest</option><option value="-1">D-1</option><option value="0">DY</option>
-        <option value="1">D+1</option><option value="2">D+2</option><option value="3">D+3</option>
-        <option value="4">D+4</option><option value="5">D+5</option>
-      </select></label>
-      <span class="dim" id="draft-progress" data-for="draft"></span>
-      <label for="league" data-for="league" hidden>League <select id="league"></select></label>
-      <label for="league-season" data-for="league" hidden>Season <select id="league-season"></select></label>
-    </div>
     <div class="table"><table>
       <colgroup id="browse-cols"></colgroup>
       <thead id="browse-head"></thead>
@@ -544,7 +545,7 @@ async function linkMicrostats(p) {
 let tab = "draft";
 // Column widths, as shares of the table: the same for every class or league, so the table never changes size.
 const colgroup = widths => `<colgroup>${widths.map(w => `<col style="width:${w}%">`).join("")}</colgroup>`;
-const DRAFT_WIDTHS = [6, 22, 7, 7, 31, 7, 7, 7, 6], LEAGUE_WIDTHS = [27, 7, 12, 26, 7, 7, 7, 7];
+const DRAFT_WIDTHS = [6, 24, 7, 8, 31, 8, 8, 8], LEAGUE_WIDTHS = [27, 7, 12, 26, 7, 7, 7, 7];
 const setCols = widths => { $("browse-cols").outerHTML = colgroup(widths).replace("<colgroup", '<colgroup id="browse-cols"'); };
 const row = cells => `<tr>${cells.map(([v, l]) => `<td class="${l ? "l" : ""}">${v}</td>`).join("")}</tr>`;
 const pickBtn = p => `<button type="button" class="pick" data-src="${p.src}" data-id="${esc(p.id)}" title="${esc(p.name)}">${esc(p.name)}</button>`;
@@ -591,18 +592,21 @@ async function loadOutcomes(list, token) {
   clearTimeout(timer); timer = null;
   if (token === draftToken) { show(); if (tab === "draft") renderDraft(); }
 }
-// A Star / NHLer cell shaded by its chance: the colour's strength runs from faint at 0% to full at 100%.
+// A Star / NHLer cell shaded by its chance: the colour's strength runs from faint at 0% to half at 100%.
 function pctCell(p, color) {
   if (p == null) return '<td class="pct">–</td>';
-  const strength = Math.round(12 + 88 * p);
-  return `<td class="pct${p >= 0.55 ? " dark" : ""}" style="background:color-mix(in srgb, var(${color}) ${strength}%, transparent)">${pct(p)}</td>`;
+  const strength = Math.round(6 + 44 * p);
+  return `<td class="pct" style="background:color-mix(in srgb, var(${color}) ${strength}%, transparent)">${pct(p)}</td>`;
 }
 
 // Sorting, like a spreadsheet: click a column header to sort by it, click again to reverse.
 // Numbers start high-to-low except the pick; text A-Z.
 const DRAFT_COLS = [
   ["overall", "#", ""], ["name", "Player", "l"], ["pos", "Pos", "l"], ["team", "Team", "l"],
-  ["club", "Drafted from", "l"], ["nation", "Nation", "l"], ["star", "Star", ""], ["nhler", "NHLer", ""], ["season", "Season", "l"]];
+  ["club", "Drafted from", "l"], ["nation", "Nation", "l"], ["star", "Star", ""], ["nhler", "NHLer", ""]];
+const CAPS = new Set("USA HV HV71 CSKA TPS SKA AIK HIFK HPK JYP PEI RPI RB IF IK HK HC BK AKM FS AAA HR WBS GCK MN SVK HS NN UMD".split(" "));
+const clubName = name => !name || name !== name.toUpperCase() ? name ?? ""
+  : name.replace(/[\p{L}\d]+(?:['’]\p{L}+)?/gu, w => CAPS.has(w) || /\d/.test(w) ? w : w[0] + w.slice(1).toLowerCase()).replace("Umass", "UMass");
 let draftSort = { key: "overall", dir: 1 };
 const shownSeason = p => {
   const o = outcomes.get(p.id), which = $("draft-season").value;
@@ -610,7 +614,6 @@ const shownSeason = p => {
 };
 function sortValue(p, key) {
   if (key === "star" || key === "nhler") return shownSeason(p)?.[key] ?? null;
-  if (key === "season") { const o = shownSeason(p); return o?.nhler == null ? null : SEASONS.indexOf(SEASONS.find(r => label(r) === o.label)); }
   if (key === "club") return `${p.club ?? ""} ${p.league ?? ""}`.trim().toLowerCase() || null;
   const v = p[key];
   return typeof v === "string" ? v.toLowerCase() || null : v ?? null;
@@ -638,10 +641,14 @@ function renderDraft() {
     }
     return (a.overall ?? Infinity) - (b.overall ?? Infinity);
   });
+  const counts = {};
+  for (const p of list) { const o = shownSeason(p); if (o?.nhler != null) counts[o.label] = (counts[o.label] || 0) + 1; }
+  const usual = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
+  $("one-season").textContent = usual ? ` Season shown: ${usual}${Object.keys(counts).length > 1 ? " unless marked" : ""}.` : "";
   setCols(DRAFT_WIDTHS);
   const arrow = k => k === key ? ` <span class="arrow">${dir === 1 ? "▲" : "▼"}</span>` : "";
   $("browse-head").innerHTML = "<tr>" + DRAFT_COLS.map(([k, name, cls]) =>
-    `<th${cls ? ` class="${cls}"` : ""} data-sort="${k}" title="Sort by ${name}" aria-sort="${k === key ? (dir === 1 ? "ascending" : "descending") : "none"}">${name}${arrow(k)}</th>`).join("") + "</tr>";
+    `<th class="${cls}${k === "nhler" ? " as-is" : ""}" data-sort="${k}" title="Sort by ${name}" aria-sort="${k === key ? (dir === 1 ? "ascending" : "descending") : "none"}">${name}${arrow(k)}</th>`).join("") + "</tr>";
   // Round dividers stick just under the header: at its measured height (less a pixel of overlap,
   // so no sub-pixel gap shows rows scrolling between them).
   const head = $("browse-head").getBoundingClientRect().height;
@@ -650,12 +657,12 @@ function renderDraft() {
   let round = null;
   $("browse-rows").innerHTML = list.map(p => {
     const divider = dividers && p.round != null && p.round !== round ? `<tr class="round"><td colspan="${DRAFT_COLS.length}">Round ${(round = p.round)}</td></tr>` : "";
-    const o = shownSeason(p);
-    const outcome = !o ? '<td class="pct dim">…</td><td class="pct dim">…</td><td class="l"></td>'
-      : o.nhler == null ? '<td class="pct">–</td><td class="pct">–</td><td class="l dim" title="No rated season">–</td>'
-      : pctCell(o.star, "--star") + pctCell(o.nhler, "--nhler") + `<td class="l dim">${esc(o.label)}</td>`;
-    return divider + row([[p.overall ?? ""], [pickBtn(p), 1], [esc(p.pos), 1], [teamLogo(p.team), 1],
-      [`<span title="${esc(`${p.club ?? ""} ${leagueName(p.league)}`)}">${esc(p.club)} <span class="dim">${esc(leagueName(p.league))}</span></span>`, 1], [flag(p.nation), 1]]).replace("</tr>", outcome + "</tr>");
+    const o = shownSeason(p), mark = o?.nhler != null && o.label !== usual ? ` <span class="dim" title="The season shown">${esc(o.label)}</span>` : "";
+    const outcome = !o ? '<td class="pct dim">…</td><td class="pct dim">…</td>'
+      : o.nhler == null ? '<td class="pct">–</td><td class="pct">–</td>'
+      : pctCell(o.star, "--star") + pctCell(o.nhler, "--nhler");
+    return divider + row([[p.overall ?? ""], [pickBtn(p) + mark, 1], [esc(p.pos), 1], [teamLogo(p.team), 1],
+      [`<span title="${esc(`${clubName(p.club)} ${leagueName(p.league)}`)}">${esc(clubName(p.club))} <span class="dim">${esc(leagueName(p.league))}</span></span>`, 1], [flag(p.nation), 1]]).replace("</tr>", outcome + "</tr>");
   }).join("") || `<tr><td class="l msg" colspan="9">No picks for that year.</td></tr>`;
 }
 
@@ -689,7 +696,7 @@ function prospectRows(cls) {
 }
 
 async function browse() {
-  if (tab !== "draft") draftToken++;   // stop filling in a draft class we've left
+  if (tab !== "draft") { draftToken++; $("one-season").textContent = ""; }   // stop filling in a draft class we've left
   for (const b of document.querySelectorAll("[data-tab]")) b.setAttribute("aria-pressed", b.dataset.tab === tab);
   for (const l of document.querySelectorAll("[data-for]")) l.hidden = l.dataset.for !== tab;
   $("browse-rows").innerHTML = `<tr><td class="l msg" colspan="9">Loading…</td></tr>`;
@@ -762,7 +769,7 @@ $("league-season").innerHTML = years.map(y => `<option value="${y}">${seasonName
 $("league").innerHTML = LEAGUES.map(([slug, name]) => `<option value="${slug}">${esc(name)}</option>`).join("");
 
 api("sources", {}).then(s => { SOURCES = s; }).catch(() => {}).finally(() => {
-  $("league-tab").hidden = !SOURCES.ep;
+  $("browse-by").hidden = !SOURCES.ep;
   $("q").placeholder = SOURCES.ep ? "Search any player" : "Search a drafted player";
   browse();
 });
